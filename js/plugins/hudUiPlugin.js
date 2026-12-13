@@ -145,7 +145,7 @@ export const hudUiPlugin = {
 
     const cfg = kernel.services.getCurrentTireConfig();
     const sweet = document.getElementById('gauge-sweetspot');
-    const center = 0.82; // 右寄りスイートスポット
+    const center = 0.82;
     const leftPct = Math.max(0, (center - cfg.sweetSpot / 2) * 100);
     sweet.style.left = `${leftPct}%`;
     sweet.style.width = `${cfg.sweetSpot * 100}%`;
@@ -274,8 +274,7 @@ export const hudUiPlugin = {
     att.style.transform = `rotate(${rollDeg}deg)`;
     document.getElementById('hud-pitch-val').textContent = `${Math.round((state.tire.pitch * 180) / Math.PI)}°`;
 
-    // ジャイロ安定リング発光
-        // ジャイロ安定リング発光（助走中は中央ラインチャージでゴールド発光）
+    // ジャイロ安定リング発光（助走中は中央ラインチャージでゴールド発光）
     const ring = document.getElementById('hud-gyro-ring');
     if (state.phase === 'APPROACH') {
       const ch = state.tire.centerCharge || 0;
@@ -289,5 +288,6 @@ export const hudUiPlugin = {
       const col = isBuffed ? `255, 215, 0` : `0, 229, 255`;
       ring.style.borderColor = `rgba(${col}, ${0.25 + glow * 0.75})`;
       ring.style.boxShadow = `0 0 ${Math.round(glow * 22)}px rgba(${col}, ${glow * 0.85})`;
-    },
+    }
+  },
 };
