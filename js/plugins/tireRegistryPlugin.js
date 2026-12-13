@@ -47,10 +47,14 @@ export const tireRegistryPlugin = {
   tireGroup: null,
 
   init(kernel) {
+    // 6種類のタイヤ（横風感度・オーバートルクブレ・修正しやすさを差別化）
     kernel.registries.tires = [
-      { id: 'standard', icon: 'tire_standard', radius: 0.65, width: 0.42, mass: 18, inertia: 7.5, restitution: 0.35, baseDrag: 0.018, baseGaugeSpeed: 1.35, baseSweetSpot: 0.18, rimColor: 0xe2e8f0 },
-      { id: 'racer', icon: 'tire_racer', radius: 0.62, width: 0.28, mass: 11, inertia: 4.8, restitution: 0.28, baseDrag: 0.012, baseGaugeSpeed: 1.85, baseSweetSpot: 0.11, rimColor: 0xe60033 },
-      { id: 'offroad', icon: 'tire_offroad', radius: 0.82, width: 0.62, mass: 30, inertia: 16.0, restitution: 0.42, baseDrag: 0.026, baseGaugeSpeed: 1.05, baseSweetSpot: 0.24, rimColor: 0xf59e0b },
+      { id: 'standard', icon: 'tire_standard', radius: 0.65, width: 0.42, mass: 18, inertia: 7.5, restitution: 0.35, baseDrag: 0.018, liftBonus: 1.0, windSens: 1.0, torqueWobble: 1.0, steerResp: 1.0, baseGaugeSpeed: 1.35, baseSweetSpot: 0.18, rimColor: 0xe2e8f0, style: 'spoke' },
+      { id: 'racer', icon: 'tire_racer', radius: 0.62, width: 0.28, mass: 12, inertia: 5.2, restitution: 0.28, baseDrag: 0.012, liftBonus: 1.15, windSens: 1.25, torqueWobble: 1.35, steerResp: 1.2, baseGaugeSpeed: 1.8, baseSweetSpot: 0.12, rimColor: 0xe60033, style: 'spoke' },
+      { id: 'offroad', icon: 'tire_offroad', radius: 0.82, width: 0.62, mass: 30, inertia: 15.5, restitution: 0.42, baseDrag: 0.026, liftBonus: 0.9, windSens: 0.65, torqueWobble: 0.75, steerResp: 0.8, baseGaugeSpeed: 1.05, baseSweetSpot: 0.24, rimColor: 0xf59e0b, style: 'spoke' },
+      { id: 'feather', icon: 'tire_feather', radius: 0.60, width: 0.20, mass: 7.5, inertia: 3.4, restitution: 0.24, baseDrag: 0.010, liftBonus: 1.35, windSens: 1.75, torqueWobble: 1.65, steerResp: 1.45, baseGaugeSpeed: 2.0, baseSweetSpot: 0.10, rimColor: 0x38bdf8, style: 'carbon' },
+      { id: 'aero', icon: 'tire_aero', radius: 0.68, width: 0.24, mass: 14, inertia: 8.2, restitution: 0.30, baseDrag: 0.008, liftBonus: 1.55, windSens: 1.95, torqueWobble: 1.2, steerResp: 1.05, baseGaugeSpeed: 1.65, baseSweetSpot: 0.13, rimColor: 0x00e5ff, style: 'dish' },
+      { id: 'flywheel', icon: 'tire_flywheel', radius: 0.74, width: 0.46, mass: 26, inertia: 22.0, restitution: 0.32, baseDrag: 0.019, liftBonus: 1.05, windSens: 0.5, torqueWobble: 1.15, steerResp: 0.65, baseGaugeSpeed: 1.25, baseSweetSpot: 0.16, rimColor: 0xffd700, style: 'weighted' },
     ];
 
     kernel.registries.treads = [
@@ -92,29 +96,46 @@ export const tireRegistryPlugin = {
     const bumpMap = createTreadBumpTexture(cfg.treadId);
     const rubberMat = new THREE.MeshStandardMaterial({
       color: 0x1e242b,
-      roughness: cfg.treadId === 'slick' ? 0.35 : 0.82,
+      roughness: cfg.treadId === 'slick' ? 0.32 : 0.82,
       bumpMap,
       bumpScale: cfg.treadId === 'slick' ? 0.0 : 0.08,
     });
 
-    // タイヤ本体（X軸を回転軸として直立させる）
     const tireGeo = new THREE.CylinderGeometry(cfg.radius, cfg.radius, cfg.width, 32);
     tireGeo.rotateZ(Math.PI / 2);
     const tireMesh = new THREE.Mesh(tireGeo, rubberMat);
     tireMesh.castShadow = true;
     this.tireGroup.add(tireMesh);
 
-    // ホイールリム（回転が視覚的に分かるスポーク付き）
-    const rimMat = new THREE.MeshStandardMaterial({ color: cfg.rimColor, metalness: 0.65, roughness: 0.25 });
-    const rimGeo = new THREE.CylinderGeometry(cfg.radius * 0.58, cfg.radius * 0.58, cfg.width + 0.03, 16);
-    rimGeo.rotateZ(Math.PI / 2);
-    this.tireGroup.add(new THREE.Mesh(rimGeo, rimMat));
+    const rimMat = new THREE.MeshStandardMaterial({ color: cfg.rimColor, metalness: 0.72, roughness: 0.22 });
 
-    const spokeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.5, roughness: 0.3 });
-    for (let i = 0; i < 5; i++) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(cfg.width + 0.06, cfg.radius * 1.1, 0.08), spokeMat);
-      spoke.rotation.x = (i * Math.PI) / 5;
-      this.tireGroup.add(spoke);
+    if (cfg.style === 'dish') {
+      // エアロ：フラット円盤ディッシュホイール
+      const dishGeo = new THREE.CylinderGeometry(cfg.radius * 0.78, cfg.radius * 0.78, cfg.width + 0.03, 24);
+      dishGeo.rotateZ(Math.PI / 2);
+      this.tireGroup.add(new THREE.Mesh(dishGeo, rimMat));
+    } else {
+      const rimGeo = new THREE.CylinderGeometry(cfg.radius * 0.58, cfg.radius * 0.58, cfg.width + 0.03, 18);
+      rimGeo.rotateZ(Math.PI / 2);
+      this.tireGroup.add(new THREE.Mesh(rimGeo, rimMat));
+
+      const spokeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.5, roughness: 0.3 });
+      const spokeCount = cfg.style === 'carbon' ? 3 : 5;
+      for (let i = 0; i < spokeCount; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(cfg.width + 0.06, cfg.radius * 1.1, 0.07), spokeMat);
+        spoke.rotation.x = (i * Math.PI) / spokeCount;
+        this.tireGroup.add(spoke);
+      }
+
+      // フライホイール：外周にゴールドの金属ウェイトを配置
+      if (cfg.style === 'weighted') {
+        for (let i = 0; i < 6; i++) {
+          const ang = (i * Math.PI * 2) / 6;
+          const w = new THREE.Mesh(new THREE.BoxGeometry(cfg.width + 0.08, 0.14, 0.14), rimMat);
+          w.position.set(0, Math.cos(ang) * cfg.radius * 0.68, Math.sin(ang) * cfg.radius * 0.68);
+          this.tireGroup.add(w);
+        }
+      }
     }
   },
 };
