@@ -8,35 +8,112 @@ export const vfxCameraPlugin = {
   trailLine: null,
   bestFlag: null,
   contactShadow: null,
+  sprayPoints: null,
+  sprayData: [],
+  confettiMesh: null,
+  confettiData: [],
+  ambientSnow: null,
+  flashLight: null,
   orbitAngle: 0,
 
   init(kernel) {
     this.buildCrowd(kernel);
     this.buildTrailAndFlag(kernel);
     this.buildContactShadow(kernel);
+    this.buildSnowSpray(kernel);
+    this.buildConfetti(kernel);
+    this.buildAmbientSnow(kernel);
+
+    this.flashLight = new THREE.PointLight(0xffffff, 0, 50);
+    kernel.scene.add(this.flashLight);
+
     kernel.on('crowd:cheer', (p) => {
-      this.cheerTimer = 4.0 * (p?.intensity || 1);
+      this.cheerTimer = 4.2 * (p?.intensity || 1);
+      this.triggerConfetti(kernel.state.tire.pos);
     });
   },
 
   buildContactShadow(kernel) {
-    // タイヤ真下の接地面を視覚化する濃い影
     const geo = new THREE.CircleGeometry(0.85, 24);
     geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
       color: 0x0f172a,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.58,
       depthWrite: false,
     });
     this.contactShadow = new THREE.Mesh(geo, mat);
     kernel.scene.add(this.contactShadow);
   },
 
+  buildSnowSpray(kernel) {
+    const count = 90;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      this.sprayData.push({ life: 0, vx: 0, vy: 0, vz: 0 });
+      positions[i * 3 + 1] = -999;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xffffff,
+      size: 0.65,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    });
+    this.sprayPoints = new THREE.Points(geo, mat);
+    kernel.scene.add(this.sprayPoints);
+  },
+
+  buildConfetti(kernel) {
+    const count = 120;
+    const geo = new THREE.PlaneGeometry(0.32, 0.18);
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    this.confettiMesh = new THREE.InstancedMesh(geo, mat, count);
+    const colors = [0xe60033, 0xffd700, 0x00e5ff, 0xffffff];
+    const c = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      this.confettiData.push({ life: 0, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0 });
+      c.setHex(colors[i % colors.length]);
+      this.confettiMesh.setColorAt(i, c);
+    }
+    kernel.scene.add(this.confettiMesh);
+  },
+
+  triggerConfetti(origin) {
+    for (const p of this.confettiData) {
+      p.life = 2.4 + Math.random() * 1.4;
+      p.x = origin.x + (Math.random() - 0.5) * 14;
+      p.y = origin.y + 4 + Math.random() * 6;
+      p.z = origin.z + (Math.random() - 0.5) * 14;
+      p.vx = (Math.random() - 0.5) * 6;
+      p.vy = 2 + Math.random() * 5;
+      p.vz = (Math.random() - 0.5) * 6;
+      p.rx = Math.random() * 6;
+      p.ry = Math.random() * 6;
+    }
+  },
+
+  buildAmbientSnow(kernel) {
+    const count = 350;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 120;
+      pos[i * 3 + 1] = Math.random() * 80 - 20;
+      pos[i * 3 + 2] = Math.random() * 260;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, transparent: true, opacity: 0.55 });
+    this.ambientSnow = new THREE.Points(geo, mat);
+    kernel.scene.add(this.ambientSnow);
+  },
+
   buildCrowd(kernel) {
-    const count = 260;
+    const count = 280;
     const geo = new THREE.BoxGeometry(0.65, 1.5, 0.55);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.65 });
     this.crowdMesh = new THREE.InstancedMesh(geo, mat, count);
 
     const palette = [0xe60033, 0x00a8ff, 0xfbbf24, 0x10b981, 0xffffff, 0x6366f1];
@@ -45,9 +122,9 @@ export const vfxCameraPlugin = {
 
     for (let i = 0; i < count; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const z = 75 + (i / count) * 165;
-      const x = side * (16 + Math.random() * 8);
-      const y = kernel.services.getTerrainHeight(x, z) + 0.8 + Math.random() * 1.5;
+      const z = 76 + (i / count) * 158;
+      const x = side * (16.5 + Math.random() * 6.5);
+      const y = kernel.services.getTerrainHeight(x, z) + 1.5 + Math.random() * 0.6;
       this.crowdBasePos.push({ x, y, z, phase: Math.random() * Math.PI * 2 });
 
       dummy.position.set(x, y, z);
@@ -61,7 +138,7 @@ export const vfxCameraPlugin = {
 
   buildTrailAndFlag(kernel) {
     const lineGeo = new THREE.BufferGeometry();
-    const lineMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.75 });
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.85 });
     this.trailLine = new THREE.Line(lineGeo, lineMat);
     kernel.scene.add(this.trailLine);
 
@@ -81,34 +158,77 @@ export const vfxCameraPlugin = {
     this.trailLine.geometry.setFromPoints([]);
     if (state.bestDistance > 0) {
       const z = 60 + state.bestDistance;
-      this.bestFlag.position.set(11, kernel.services.getTerrainHeight(11, z), z);
+      this.bestFlag.position.set(12, kernel.services.getTerrainHeight(12, z), z);
       this.bestFlag.visible = true;
     }
   },
 
   update(dt, state, kernel) {
-    // 1. タイヤ接地影の更新（路面の傾斜に合わせて貼り付け、高度が上がると薄くなる）
     const tp = state.tire.pos;
+
+    // 1. タイヤ接地影
     if (this.contactShadow) {
       const groundY = kernel.services.getTerrainHeight(tp.x, tp.z);
       const normal = kernel.services.getTerrainNormal(tp.x, tp.z);
       const heightAbove = Math.max(0, tp.y - groundY - 0.65);
 
       this.contactShadow.position.set(tp.x, groundY + 0.06, tp.z);
-      const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
-      this.contactShadow.quaternion.copy(q);
-
+      this.contactShadow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
       const scale = Math.max(0.4, 1.0 + heightAbove * 0.05);
       this.contactShadow.scale.set(scale, 1, scale * 1.25);
-      this.contactShadow.material.opacity = Math.max(0.06, 0.55 - heightAbove * 0.03);
+      this.contactShadow.material.opacity = Math.max(0.06, 0.58 - heightAbove * 0.03);
     }
 
-    // 2. 観客のウェーブ＆ジャンプ演出
+    // 2. 雪煙パーティクル（助走・着地中にタイヤ接地面から発生）
+    if (this.sprayPoints) {
+      const posAttr = this.sprayPoints.geometry.attributes.position;
+      const emitting = (state.phase === 'APPROACH' || state.phase === 'LANDING') && state.tire.speedKmh > 12;
+      let spawned = 0;
+      for (let i = 0; i < this.sprayData.length; i++) {
+        const p = this.sprayData[i];
+        if (p.life <= 0) {
+          if (emitting && spawned < 3) {
+            p.life = 0.45 + Math.random() * 0.35;
+            posAttr.setXYZ(i, tp.x + (Math.random() - 0.5) * 0.5, tp.y - 0.5, tp.z - 0.3);
+            p.vx = (Math.random() - 0.5) * 2.2;
+            p.vy = 1.8 + Math.random() * 2.6;
+            p.vz = -state.tire.vel.z * 0.25 + (Math.random() - 0.5);
+            spawned++;
+          } else {
+            posAttr.setY(i, -999);
+          }
+        } else {
+          p.life -= dt;
+          p.vy -= 6.5 * dt;
+          posAttr.setXYZ(
+            i,
+            posAttr.getX(i) + p.vx * dt,
+            posAttr.getY(i) + p.vy * dt,
+            posAttr.getZ(i) + p.vz * dt
+          );
+        }
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    // 3. 観客ウェーブ＆カメラフラッシュ
     if (this.crowdMesh) {
       const dummy = new THREE.Object3D();
-      const t = performance.now() * 0.008;
-      const amp = this.cheerTimer > 0 ? 1.15 : 0.08;
-      if (this.cheerTimer > 0) this.cheerTimer = Math.max(0, this.cheerTimer - dt);
+      const t = performance.now() * 0.009;
+      const amp = this.cheerTimer > 0 ? 1.25 : 0.08;
+      if (this.cheerTimer > 0) {
+        this.cheerTimer = Math.max(0, this.cheerTimer - dt);
+        // 客席でランダムにフラッシュ発光
+        if (Math.random() < 0.35) {
+          const b = this.crowdBasePos[Math.floor(Math.random() * this.crowdBasePos.length)];
+          this.flashLight.position.set(b.x, b.y + 2, b.z);
+          this.flashLight.intensity = 18;
+        } else {
+          this.flashLight.intensity *= 0.6;
+        }
+      } else {
+        this.flashLight.intensity = 0;
+      }
 
       for (let i = 0; i < this.crowdBasePos.length; i++) {
         const b = this.crowdBasePos[i];
@@ -120,23 +240,56 @@ export const vfxCameraPlugin = {
       this.crowdMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 3. 軌道トレイル更新
+    // 4. 紙吹雪パーティクル
+    if (this.confettiMesh) {
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < this.confettiData.length; i++) {
+        const p = this.confettiData[i];
+        if (p.life > 0) {
+          p.life -= dt;
+          p.vy -= 4.2 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.z += p.vz * dt;
+          p.rx += 5 * dt;
+          p.ry += 4 * dt;
+          dummy.position.set(p.x, p.y, p.z);
+          dummy.rotation.set(p.rx, p.ry, 0);
+        } else {
+          dummy.position.set(0, -999, 0);
+        }
+        dummy.updateMatrix();
+        this.confettiMesh.setMatrixAt(i, dummy.matrix);
+      }
+      this.confettiMesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // 5. 空気中の微細な雪
+    if (this.ambientSnow) {
+      const posAttr = this.ambientSnow.geometry.attributes.position;
+      for (let i = 0; i < posAttr.count; i++) {
+        let y = posAttr.getY(i) - 3.5 * dt;
+        if (y < -45) y = 75;
+        posAttr.setY(i, y);
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    // 6. 軌道トレイル
     if (state.currentTrail.length > 1) {
       this.trailLine.geometry.setFromPoints(state.currentTrail);
     }
 
-    // 4. 接地面＋ジャンプ台全体を見渡すダイナミックカメラ
+    // 7. 接地面＋ジャンプ台全体を見渡すダイナミックカメラ
     const cam = kernel.camera;
     const targetPos = new THREE.Vector3();
     const lookTarget = new THREE.Vector3();
 
     if (state.phase === 'SETUP' || state.phase === 'GAUGE') {
-      // タイヤの斜め後方・低めから接地面を捉えつつ、奥のジャンプ台全体を見下ろす
       targetPos.set(tp.x + 2.8, tp.y + 1.8, tp.z - 4.8);
       lookTarget.set(tp.x, tp.y - 3.2, tp.z + 18);
       cam.fov = THREE.MathUtils.lerp(cam.fov, 60, dt * 4);
     } else if (state.phase === 'APPROACH') {
-      // 助走中：接地面のタイヤを画面下部に収め、前方のカンテとランディングバーンを視界に入れる
       targetPos.set(tp.x + 2.2, tp.y + 2.1, tp.z - 5.8);
       lookTarget.set(tp.x, tp.y - 2.6, tp.z + 16);
       cam.fov = THREE.MathUtils.lerp(cam.fov, 68, dt * 3);
