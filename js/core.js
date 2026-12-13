@@ -12,27 +12,31 @@ export class GameKernel {
       treads: [],
     };
 
-    // Three.js Core
+    // Three.js Core（シネマティック設定）
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1500);
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1800);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(this.renderer.domElement);
 
-    // Base Lighting
-    this.hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x4b6584, 0.85);
+    // Base Lighting（雪面の陰影が映える寒暖コントラスト）
+    this.hemiLight = new THREE.HemisphereLight(0xbbe1ff, 0x3b5270, 0.9);
     this.scene.add(this.hemiLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
-    this.dirLight.position.set(80, 140, 60);
+    this.dirLight = new THREE.DirectionalLight(0xfff5e4, 1.8);
+    this.dirLight.position.set(95, 130, 50);
     this.dirLight.castShadow = true;
     this.dirLight.shadow.mapSize.set(2048, 2048);
+    this.dirLight.shadow.bias = -0.0005;
     this.dirLight.shadow.camera.near = 10;
-    this.dirLight.shadow.camera.far = 500;
-    const d = 160;
+    this.dirLight.shadow.camera.far = 520;
+    const d = 175;
     this.dirLight.shadow.camera.left = -d;
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
