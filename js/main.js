@@ -7,10 +7,6 @@ import { vfxCameraPlugin } from './plugins/vfxCameraPlugin.js';
 import { hudUiPlugin } from './plugins/hudUiPlugin.js';
 import { soundPlugin } from './plugins/soundPlugin.js';
 
-// ...既存プラグインの登録の後に追加
-kernel.registerPlugin(soundPlugin);
-
-
 const kernel = new GameKernel(document.getElementById('canvas-container'));
 
 kernel.registerPlugin(stageWeatherPlugin);
@@ -19,5 +15,6 @@ kernel.registerPlugin(physicsGyroPlugin);
 kernel.registerPlugin(tournamentScoringPlugin);
 kernel.registerPlugin(vfxCameraPlugin);
 kernel.registerPlugin(hudUiPlugin);
+kernel.registerPlugin(soundPlugin);
 
 kernel.init();
