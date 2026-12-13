@@ -275,9 +275,19 @@ export const hudUiPlugin = {
     document.getElementById('hud-pitch-val').textContent = `${Math.round((state.tire.pitch * 180) / Math.PI)}°`;
 
     // ジャイロ安定リング発光
+        // ジャイロ安定リング発光（助走中は中央ラインチャージでゴールド発光）
     const ring = document.getElementById('hud-gyro-ring');
-    const glow = Math.min(1, state.tire.rpm / 600);
-    ring.style.borderColor = `rgba(0, 229, 255, ${0.25 + glow * 0.75})`;
-    ring.style.boxShadow = `0 0 ${Math.round(glow * 20)}px rgba(0, 229, 255, ${glow * 0.8})`;
-  },
+    if (state.phase === 'APPROACH') {
+      const ch = state.tire.centerCharge || 0;
+      const isGold = state.tire.onCenterLine && ch > 0.6;
+      const col = isGold ? `255, 215, 0` : state.tire.onCenterLine ? `0, 229, 255` : `230, 0, 51`;
+      ring.style.borderColor = `rgba(${col}, ${0.35 + ch * 0.65})`;
+      ring.style.boxShadow = `0 0 ${Math.round(8 + ch * 24)}px rgba(${col}, ${0.4 + ch * 0.6})`;
+    } else {
+      const glow = Math.min(1, state.tire.rpm / 600);
+      const isBuffed = (state.tire.gyroBuff || 0) >= 0.75 && state.phase === 'FLIGHT';
+      const col = isBuffed ? `255, 215, 0` : `0, 229, 255`;
+      ring.style.borderColor = `rgba(${col}, ${0.25 + glow * 0.75})`;
+      ring.style.boxShadow = `0 0 ${Math.round(glow * 22)}px rgba(${col}, ${glow * 0.85})`;
+    },
 };
