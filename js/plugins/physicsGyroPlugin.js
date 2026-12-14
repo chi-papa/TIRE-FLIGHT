@@ -5,9 +5,9 @@ const PHYS = {
   GYRO_PRECESSION: 0.55,
   LIFT_COEFF: 0.0145,
   MAGNUS_COEFF: 0.0068,
-  WIND_BASE_FORCE: 8.5, // 風の基本力（質量で割るため軽いタイヤほど大きく流される）
+  WIND_BASE_FORCE: 8.5,
   TAKEOFF_Z: 60,
-  CENTER_LINE_HALF_WIDTH: 0.58,
+  CENTER_LINE_HALF_WIDTH: 0.62,
 };
 
 export const physicsGyroPlugin = {
@@ -43,10 +43,10 @@ export const physicsGyroPlugin = {
     const stage = kernel.services.getCurrentStage();
     const t = state.tire;
 
-    // 質量に反比例する風の影響（軽いタイヤほど大きく流される）
     const massWindFactor = 18.0 / cfg.totalMass;
 
     if (state.phase === 'APPROACH') {
+      // ジャンプ前（助走）のみプレイヤーが操作可能
       const normal = kernel.services.getTerrainNormal(t.pos.x, t.pos.z);
       const slopeTan = new THREE.Vector3(0, -normal.z, normal.y).normalize();
       const accel = 24.0 * Math.abs(slopeTan.y) * (0.95 + state.gaugePower * 0.48);
@@ -68,7 +68,7 @@ export const physicsGyroPlugin = {
       t.vel.x *= 1 - 2.6 * dt;
 
       t.pos.addScaledVector(t.vel, dt);
-      t.pos.x = THREE.MathUtils.clamp(t.pos.x, -3.1, 3.1);
+      t.pos.x = THREE.MathUtils.clamp(t.pos.x, -4.2, 4.2);
       t.pos.y = kernel.services.getTerrainHeight(t.pos.x, t.pos.z) + cfg.radius;
 
       t.onCenterLine = Math.abs(t.pos.x) <= PHYS.CENTER_LINE_HALF_WIDTH;
@@ -91,29 +91,24 @@ export const physicsGyroPlugin = {
         kernel.emit('phase:takeoff', { speed: t.vel.length(), gyroBuff: t.gyroBuff });
       }
     } else if (state.phase === 'FLIGHT') {
+      // 空中は操作不可：ジャイロ効果と風・物理法則のみで見守る
       t.airTime += dt;
       const gyroFactor = Math.min(1.0, (cfg.inertia * t.spinSpeed) / 300);
 
-      const pitchInput = (state.input.up ? 1 : 0) - (state.input.down ? 1 : 0);
-      const rollInput = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
-
-      t.pitch = THREE.MathUtils.clamp(t.pitch + pitchInput * 1.35 * dt, -0.65, 0.65);
-      t.roll = THREE.MathUtils.clamp(t.roll + rollInput * (1.5 - gyroFactor * 0.45) * dt, -1.1, 1.1);
+      // ジャイロ歳差運動＆回転低下時の不安定ブレ
       t.yaw -= t.roll * gyroFactor * PHYS.GYRO_PRECESSION * dt;
-
-      if (gyroFactor < 0.4) {
-        t.roll += (Math.random() - 0.5) * (0.45 - gyroFactor) * dt * 2.2;
+      if (gyroFactor < 0.55) {
+        t.roll += (Math.random() - 0.5) * (0.6 - gyroFactor) * dt * 2.4;
       }
 
-      t.isGliding = t.pitch > 0.12 && t.pitch < 0.36 && Math.abs(t.roll) < 0.3;
-      const glideBoost = t.isGliding ? 1.42 : 1.0;
+      t.isGliding = t.gyroBuff >= 0.7 && Math.abs(t.roll) < 0.3;
+      const glideBoost = t.isGliding ? 1.35 : 1.0;
 
       const speedSq = t.vel.lengthSq();
       const lift = speedSq * PHYS.LIFT_COEFF * cfg.liftBonus * (1 + t.gyroBuff * 0.35) * glideBoost * Math.cos(t.pitch) * (1 - Math.abs(t.roll) * 0.55);
       const magnus = t.spinSpeed * t.vel.z * PHYS.MAGNUS_COEFF * cfg.magnus * (1 + t.gyroBuff * 0.4);
-      const drag = speedSq * cfg.drag * (t.isGliding ? 0.72 : 1.0) * (1 + Math.abs(Math.sin(t.pitch)) * 0.7 + Math.abs(t.roll) * 0.45);
+      const drag = speedSq * cfg.drag * (t.isGliding ? 0.78 : 1.0) * (1 + Math.abs(Math.sin(t.pitch)) * 0.7 + Math.abs(t.roll) * 0.45);
 
-      // 質量に反比例する強い風の影響
       const windAccelX = (Math.sin(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * cfg.windSens) / cfg.totalMass;
       const windAccelZ = (Math.cos(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * 0.7) / cfg.totalMass;
 
@@ -127,10 +122,9 @@ export const physicsGyroPlugin = {
 
       state.metrics.stabilitySum += Math.max(0, 1 - Math.abs(t.roll) * 1.2) * (0.5 + gyroFactor * 0.5);
       state.metrics.stabilityCount++;
-      state.metrics.formSum += t.isGliding ? 1.0 : Math.max(0, 1 - Math.abs(t.pitch - 0.22) * 1.5);
+      state.metrics.formSum += t.isGliding ? 1.0 : Math.max(0, 1 - Math.abs(t.roll) * 1.3);
       state.metrics.formCount++;
 
-      // 初回着地 → バウンド開始
       const groundY = kernel.services.getTerrainHeight(t.pos.x, t.pos.z) + cfg.radius;
       if (t.pos.y <= groundY) {
         t.pos.y = groundY;
@@ -140,13 +134,11 @@ export const physicsGyroPlugin = {
         state.metrics.landingScore = Math.max(0, 1 - rollAbs * 1.35);
         state.metrics.cleanLanding = rollAbs < 0.28;
 
-        // 路面×タイヤの反発係数でリアルに跳ねる
         const bounceCoeff = Math.min(0.82, cfg.restitution * stage.bounceMod);
         const impactVy = Math.abs(t.vel.y);
         t.vel.y = impactVy > 2.2 ? impactVy * bounceCoeff : 0;
         t.grounded = t.vel.y === 0;
 
-        // 大きく傾いて着地すると転倒（こける）
         if (rollAbs > 0.65) {
           t.toppled = true;
           t.vel.z *= 0.45;
@@ -167,7 +159,6 @@ export const physicsGyroPlugin = {
       const slopeTan = new THREE.Vector3(0, -normal.z, normal.y).normalize();
 
       if (!t.grounded) {
-        // バウンド滞空中
         t.vel.y -= PHYS.GRAVITY * dt;
         t.pos.addScaledVector(t.vel, dt);
         if (t.pos.y <= groundY) {
@@ -182,22 +173,16 @@ export const physicsGyroPlugin = {
           }
         }
       } else {
-        // 接地転がり（転がり抵抗＋転倒判定）
         const gyroStab = Math.min(1.0, (cfg.inertia * t.spinSpeed) / 140);
         if (!t.toppled) {
-          // 回転が落ちて傾くと不安定になり転倒する
           const tiltTorque = Math.sin(t.roll) * (1.8 - gyroStab * 1.5);
           t.roll += tiltTorque * dt;
-          if (Math.abs(t.roll) > 0.95) {
-            t.toppled = true;
-          }
+          if (Math.abs(t.roll) > 0.95) t.toppled = true;
         } else {
-          // 転倒後は横にパタンと倒れる（±90度）
           const targetRoll = t.roll >= 0 ? Math.PI / 2 : -Math.PI / 2;
           t.roll = THREE.MathUtils.lerp(t.roll, targetRoll, Math.min(1, dt * 8));
         }
 
-        // 転がり抵抗（路面×タイヤ）vs 転倒スリップ摩擦
         const rollResistance = t.toppled
           ? 2.8 + stage.friction * 18
           : (cfg.rollRes * stage.rollResMod * 16) + stage.friction * 5;
