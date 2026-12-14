@@ -7,7 +7,6 @@ export const soundPlugin = {
   nodes: {},
 
   init(kernel) {
-    // ブラウザの自動再生ポリシー対策：初回操作で AudioContext を起動
     const unlock = () => {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -27,7 +26,6 @@ export const soundPlugin = {
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
 
-    // カーネルイベント購読
     kernel.on('tire:changed', () => this.playClick(520));
     kernel.on('tread:changed', () => this.playClick(680));
     kernel.on('gauge:locked', (p) => this.playGaugeLock(p?.power ?? 0.7));
@@ -51,7 +49,6 @@ export const soundPlugin = {
     if (this.loopsStarted || !this.ctx) return;
     this.loopsStarted = true;
 
-    // 1. タイヤ回転うなり音（RPM連動）
     const rpmOsc = this.ctx.createOscillator();
     rpmOsc.type = 'sawtooth';
     rpmOsc.frequency.value = 50;
@@ -63,7 +60,6 @@ export const soundPlugin = {
     rpmOsc.connect(rpmFilter).connect(rpmGain).connect(this.masterGain);
     rpmOsc.start();
 
-    // 2. 雪面滑走音（ザーッという帯域ノイズ）
     const snowSrc = this.ctx.createBufferSource();
     snowSrc.buffer = this.noiseBuffer;
     snowSrc.loop = true;
@@ -76,7 +72,6 @@ export const soundPlugin = {
     snowSrc.connect(snowFilter).connect(snowGain).connect(this.masterGain);
     snowSrc.start();
 
-    // 3. 空中風切り音（ゴーッという風音）
     const windSrc = this.ctx.createBufferSource();
     windSrc.buffer = this.noiseBuffer;
     windSrc.loop = true;
@@ -107,27 +102,22 @@ export const soundPlugin = {
     const speedRatio = Math.min(1, tire.speedKmh / 140);
     const rpmRatio = Math.min(1, tire.rpm / 900);
 
-    // 回転うなり音（助走・空中・着地転がり中）
     const active = phase === 'APPROACH' || phase === 'FLIGHT' || phase === 'LANDING';
     const targetRpmGain = active ? 0.02 + rpmRatio * 0.14 : 0;
     this.nodes.rpmOsc.frequency.setTargetAtTime(45 + rpmRatio * 175, now, 0.05);
     this.nodes.rpmFilter.frequency.setTargetAtTime(180 + rpmRatio * 620, now, 0.05);
     this.nodes.rpmGain.gain.setTargetAtTime(targetRpmGain, now, 0.06);
 
-    // 雪面滑走音（接地中のみ）
     const onSnow = (phase === 'APPROACH' || phase === 'LANDING') && tire.speedKmh > 5;
     const targetSnowGain = onSnow ? speedRatio * 0.24 : 0;
     this.nodes.snowFilter.frequency.setTargetAtTime(800 + speedRatio * 1800, now, 0.05);
     this.nodes.snowGain.gain.setTargetAtTime(targetSnowGain, now, 0.05);
 
-    // 空中風切り音（飛行中メイン）
     const inAir = phase === 'FLIGHT';
     const targetWindGain = inAir ? 0.08 + speedRatio * 0.26 + Math.min(0.12, wind.speed * 0.02) : 0;
     this.nodes.windFilter.frequency.setTargetAtTime(280 + speedRatio * 750, now, 0.08);
     this.nodes.windGain.gain.setTargetAtTime(targetWindGain, now, 0.08);
   },
-
-  // --- ワンショット効果音（SE） ---
 
   playClick(freq = 600) {
     if (!this.ctx) return;
@@ -180,7 +170,6 @@ export const soundPlugin = {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
 
-    // 低音インパクト
     const osc = this.ctx.createOscillator();
     const og = this.ctx.createGain();
     osc.type = 'sine';
@@ -192,7 +181,6 @@ export const soundPlugin = {
     osc.start(now);
     osc.stop(now + 0.22);
 
-    // 雪の着地ノイズ
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filt = this.ctx.createBiquadFilter();
@@ -234,7 +222,6 @@ export const soundPlugin = {
   playResultJingle(rank) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    // 表彰台（1〜3位）は明るい上昇ファンファーレ、それ以外は落ち着いたコード
     const notes = rank <= 3 ? [523.25, 659.25, 783.99, 1046.5] : [392.0, 493.88, 587.33];
     notes.forEach((freq, idx) => {
       const t = now + idx * 0.09;
