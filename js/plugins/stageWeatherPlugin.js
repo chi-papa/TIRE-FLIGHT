@@ -6,13 +6,13 @@ function getStageHeight(z) {
     return 45 * Math.pow(1 - t, 1.45) + 12 + Math.sin(t * Math.PI) * 1.2;
   } else {
     const dz = z - 60;
-    if (dz < 170) {
-      return 8 - dz * 0.44 + Math.pow(dz / 170, 2.2) * 20;
+    // 0m〜320mまで滑らかな下り坂、320m以降は完全な水平（上り坂なし）
+    const slopeLen = 320;
+    if (dz < slopeLen) {
+      const t = dz / slopeLen;
+      return 8 - 0.46 * slopeLen * (t - 0.5 * t * t);
     }
-    // 230m以降：緩やかな谷底から上り坂（アウトラン）にして自然に減速停止させる
-    const base = 8 - 170 * 0.44 + 20;
-    const out = dz - 170;
-    return base - 0.18 * out + 0.0016 * out * out;
+    return 8 - 0.23 * slopeLen; // -65.6m で完全水平
   }
 }
 
@@ -104,7 +104,7 @@ function createSurfaceTexture(surface, isRain) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(18, 120);
+  tex.repeat.set(18, 160);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -123,21 +123,21 @@ function createAlpineRange(theme) {
     const u = pos.getX(i) + 0.5;
     const v = pos.getY(i) + 0.5;
     const angle = u * Math.PI * 2;
-    const radius = 520 + v * 380;
+    const radius = 640 + v * 420;
 
     const ridge =
-      Math.sin(angle * 7 + 0.5) * 48 +
-      Math.sin(angle * 15 + 1.8) * 28 +
-      Math.cos(angle * 29) * 12;
+      Math.sin(angle * 7 + 0.5) * 52 +
+      Math.sin(angle * 15 + 1.8) * 30 +
+      Math.cos(angle * 29) * 14;
     const peakFactor = Math.sin(v * Math.PI);
-    const h = Math.max(-55, -55 + (120 + ridge) * peakFactor);
+    const h = Math.max(-90, -90 + (155 + ridge) * peakFactor);
 
-    pos.setXYZ(i, Math.cos(angle) * radius, h, Math.sin(angle) * radius + 280);
+    pos.setXYZ(i, Math.cos(angle) * radius, h, Math.sin(angle) * radius + 340);
 
     const col = new THREE.Color();
-    if (h > 30) col.copy(cSnow);
-    else if (h > -5) col.copy(cMid).lerp(cSnow, (h + 5) / 35);
-    else col.copy(cRock).lerp(cMid, Math.max(0, (h + 45) / 40));
+    if (h > 25) col.copy(cSnow);
+    else if (h > -25) col.copy(cMid).lerp(cSnow, (h + 25) / 50);
+    else col.copy(cRock).lerp(cMid, Math.max(0, (h + 75) / 50));
     colors.push(col.r, col.g, col.b);
   }
 
@@ -297,7 +297,6 @@ export const stageWeatherPlugin = {
   buildAimLaser() {
     this.aimGroup = new THREE.Group();
 
-    // くっきり見える太い3Dレーザー帯（外側の赤い発光帯＋中央の白い芯）
     const beltGeo = new THREE.PlaneGeometry(0.46, 58, 1, 48);
     beltGeo.rotateX(-Math.PI / 2);
     const beltMat = new THREE.MeshBasicMaterial({
@@ -320,7 +319,6 @@ export const stageWeatherPlugin = {
     });
     this.aimCoreMesh = new THREE.Mesh(coreGeo, coreMat);
 
-    // カンテ地点のターゲットリング
     const ringGeo = new THREE.RingGeometry(0.45, 0.78, 28);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
@@ -343,22 +341,22 @@ export const stageWeatherPlugin = {
 
     const skyTex = createSkyTexture(stage.theme);
     this.envGroup.add(new THREE.Mesh(
-      new THREE.SphereGeometry(1400, 36, 24),
+      new THREE.SphereGeometry(1600, 36, 24),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
     ));
-    kernel.scene.fog = new THREE.FogExp2(stage.fogColor, isRain ? 0.0022 : stage.theme === 'night' ? 0.0018 : 0.00095);
+    kernel.scene.fog = new THREE.FogExp2(stage.fogColor, isRain ? 0.002 : stage.theme === 'night' ? 0.0017 : 0.00085);
     kernel.dirLight.intensity = isRain ? 0.95 : stage.theme === 'night' ? 0.9 : stage.theme === 'sunset' ? 2.4 : 2.0;
     kernel.dirLight.color.setHex(stage.theme === 'sunset' ? 0xffb36b : isRain || stage.theme === 'night' ? 0x93c5fd : 0xfff5e4);
 
     this.envGroup.add(createAlpineRange(stage.theme));
 
-    // 広大な路面（z = -20 .. 860 まで連続生成して途切れを完全防止）
+    // 広大な路面（z = -20 .. 1180 まで途切れなく生成）
     const surfTex = createSurfaceTexture(stage.surface, isRain);
-    const worldGeo = new THREE.PlaneGeometry(200, 880, 26, 360);
+    const worldGeo = new THREE.PlaneGeometry(220, 1200, 26, 400);
     worldGeo.rotateX(-Math.PI / 2);
     const wPos = worldGeo.attributes.position;
     for (let i = 0; i < wPos.count; i++) {
-      const z = wPos.getZ(i) + 420;
+      const z = wPos.getZ(i) + 580;
       wPos.setZ(i, z);
       wPos.setY(i, stage.heightFn(z));
     }
@@ -389,13 +387,12 @@ export const stageWeatherPlugin = {
     edge.position.set(takeoffX, stage.heightFn(60) + 0.09, 60);
     this.envGroup.add(edge);
 
-    // 3D狙いレーザー構築
     this.buildAimLaser();
 
     // 観客用スタジアム階段スタンド
     const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
     const bannerColors = [0xe60033, 0x0284c7, 0x0f172a, 0xf8fafc];
-    for (let z = 72; z < 288; z += 18) {
+    for (let z = 72; z < 324; z += 18) {
       const y = stage.heightFn(z);
       const bColor = bannerColors[Math.floor(z / 18) % bannerColors.length];
       const bMat = new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.4 });
@@ -418,7 +415,7 @@ export const stageWeatherPlugin = {
     const glowMat = new THREE.MeshBasicMaterial({
       color: 0xbbeeff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false,
     });
-    [100, 200, 300].forEach((z) => {
+    [100, 200, 310].forEach((z) => {
       const y = stage.heightFn(z);
       [-35, 35].forEach((x) => {
         const px = takeoffX + x;
@@ -443,7 +440,7 @@ export const stageWeatherPlugin = {
       });
     });
 
-    // 大型電光掲示板（コース右斜め前に配置し、大ジャンプでもぶつからない設計）
+    // 大型電光掲示板
     const boardZ = 270;
     const boardY = stage.heightFn(boardZ);
     const boardX = takeoffX + 26;
@@ -511,7 +508,6 @@ export const stageWeatherPlugin = {
   },
 
   update(dt, state, kernel) {
-    // SETUP / GAUGE 中に3D狙いレーザー帯をリアルタイム更新
     if (this.aimGroup) {
       const showAim = state.phase === 'SETUP' || state.phase === 'GAUGE';
       this.aimGroup.visible = showAim;
