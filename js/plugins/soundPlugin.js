@@ -1,4 +1,4 @@
-const BGM_PATH = './audio/bgm.mp3'; // 添付音楽をこのパスに配置してください
+const BGM_CANDIDATES = ['./bgm.mp3', './Bgm.mp3'];
 
 export const soundPlugin = {
   name: 'soundPlugin',
@@ -8,14 +8,33 @@ export const soundPlugin = {
   loopsStarted: false,
   nodes: {},
   bgm: null,
+  bgmIndex: 0,
   bgmStarted: false,
+  bgmRequested: false,
 
   init(kernel) {
-    // 添付音楽をループBGMとして準備
-    this.bgm = new Audio(BGM_PATH);
+    // リポジトリ直下の bgm.mp3 / Bgm.mp3 を自動判別してループBGMとして準備
+    this.bgmIndex = 0;
+    this.bgm = new Audio(BGM_CANDIDATES[this.bgmIndex]);
     this.bgm.loop = true;
     this.bgm.volume = 0.0;
     this.bgm.preload = 'auto';
+
+    this.bgm.addEventListener('error', () => {
+      if (this.bgmIndex + 1 < BGM_CANDIDATES.length) {
+        this.bgmIndex++;
+        this.bgm.src = BGM_CANDIDATES[this.bgmIndex];
+        this.bgm.load();
+        if (this.bgmRequested) {
+          this.bgmStarted = true;
+          this.bgm.play().then(() => {
+            this.fadeBgmTo(0.45, 1.2);
+          }).catch(() => {
+            this.bgmStarted = false;
+          });
+        }
+      }
+    });
 
     const unlock = () => {
       if (!this.ctx) {
@@ -33,6 +52,7 @@ export const soundPlugin = {
         this.ctx.resume();
       }
       if (this.bgm && !this.bgmStarted) {
+        this.bgmRequested = true;
         this.bgmStarted = true;
         this.bgm.play().then(() => {
           this.fadeBgmTo(0.45, 1.2);
@@ -71,7 +91,6 @@ export const soundPlugin = {
     const length = Math.floor(this.ctx.sampleRate * seconds);
     const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    // 柔らかいピンクノイズ寄りの滑らかな質感にする
     let last = 0;
     for (let i = 0; i < length; i++) {
       const white = Math.random() * 2 - 1;
@@ -85,7 +104,6 @@ export const soundPlugin = {
     if (this.loopsStarted || !this.ctx) return;
     this.loopsStarted = true;
 
-    // 1. 雪面を切る爽やかな滑走音（耳障りなブザー音を廃止）
     const snowSrc = this.ctx.createBufferSource();
     snowSrc.buffer = this.noiseBuffer;
     snowSrc.loop = true;
@@ -98,7 +116,6 @@ export const soundPlugin = {
     snowSrc.connect(snowFilter).connect(snowGain).connect(this.masterGain);
     snowSrc.start();
 
-    // 2. 澄んだ空中風切り音
     const windSrc = this.ctx.createBufferSource();
     windSrc.buffer = this.noiseBuffer;
     windSrc.loop = true;
@@ -126,13 +143,11 @@ export const soundPlugin = {
     const { phase, tire, wind } = state;
     const speedRatio = Math.min(1, tire.speedKmh / 140);
 
-    // 接地滑走音（BGMを邪魔しない上品なボリューム）
     const onSnow = (phase === 'APPROACH' || phase === 'LANDING') && tire.grounded && tire.speedKmh > 6;
     const targetSnowGain = onSnow ? speedRatio * 0.16 : 0;
     this.nodes.snowFilter.frequency.setTargetAtTime(900 + speedRatio * 1400, now, 0.06);
     this.nodes.snowGain.gain.setTargetAtTime(targetSnowGain, now, 0.06);
 
-    // 空中風切り音
     const inAir = phase === 'FLIGHT';
     const targetWindGain = inAir ? 0.05 + speedRatio * 0.18 + Math.min(0.08, wind.speed * 0.012) : 0;
     this.nodes.windFilter.frequency.setTargetAtTime(320 + speedRatio * 680, now, 0.08);
