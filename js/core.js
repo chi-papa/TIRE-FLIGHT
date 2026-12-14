@@ -25,7 +25,7 @@ export class GameKernel {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(this.renderer.domElement);
 
-    // Base Lighting（雪面の陰影が映える寒暖コントラスト）
+    // Base Lighting
     this.hemiLight = new THREE.HemisphereLight(0xbbe1ff, 0x3b5270, 0.9);
     this.scene.add(this.hemiLight);
 
@@ -64,6 +64,11 @@ export class GameKernel {
         grounded: true,
         distance: 0,
         speedKmh: 0,
+        onCenterLine: true,
+        centerCharge: 0,
+        gyroBuff: 0,
+        airTime: 0,
+        isGliding: false,
       },
       metrics: {
         stabilitySum: 0,
