@@ -1,3 +1,5 @@
+const BGM_PATH = './audio/bgm.mp3'; // 添付音楽をこのパスに配置してください
+
 export const soundPlugin = {
   name: 'soundPlugin',
   ctx: null,
@@ -5,29 +7,47 @@ export const soundPlugin = {
   noiseBuffer: null,
   loopsStarted: false,
   nodes: {},
+  bgm: null,
+  bgmStarted: false,
 
   init(kernel) {
+    // 添付音楽をループBGMとして準備
+    this.bgm = new Audio(BGM_PATH);
+    this.bgm.loop = true;
+    this.bgm.volume = 0.0;
+    this.bgm.preload = 'auto';
+
     const unlock = () => {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        this.ctx = new AudioCtx();
-        this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = 0.45;
-        this.masterGain.connect(this.ctx.destination);
-        this.noiseBuffer = this.createNoiseBuffer(2.0);
-        this.setupContinuousLoops();
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.35;
+          this.masterGain.connect(this.ctx.destination);
+          this.noiseBuffer = this.createNoiseBuffer(2.0);
+          this.setupContinuousLoops();
+        }
       }
-      if (this.ctx.state === 'suspended') {
+      if (this.ctx && this.ctx.state === 'suspended') {
         this.ctx.resume();
+      }
+      if (this.bgm && !this.bgmStarted) {
+        this.bgmStarted = true;
+        this.bgm.play().then(() => {
+          this.fadeBgmTo(0.45, 1.2);
+        }).catch(() => {
+          this.bgmStarted = false;
+        });
       }
     };
 
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
 
-    kernel.on('tire:changed', () => this.playClick(520));
+    kernel.on('tire:changed', () => this.playClick(540));
     kernel.on('tread:changed', () => this.playClick(680));
+    kernel.on('aim:changed', () => this.playClick(780));
     kernel.on('gauge:locked', (p) => this.playGaugeLock(p?.power ?? 0.7));
     kernel.on('phase:takeoff', () => this.playTakeoff());
     kernel.on('phase:landing', (p) => this.playLanding(p?.clean ?? true));
@@ -35,12 +55,28 @@ export const soundPlugin = {
     kernel.on('run:scored', (res) => this.playResultJingle(res?.rank ?? 8));
   },
 
+  fadeBgmTo(targetVol, durationSec) {
+    if (!this.bgm) return;
+    const startVol = this.bgm.volume;
+    const startTime = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - startTime) / (durationSec * 1000));
+      this.bgm.volume = startVol + (targetVol - startVol) * t;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  },
+
   createNoiseBuffer(seconds) {
     const length = Math.floor(this.ctx.sampleRate * seconds);
     const buffer = this.ctx.createBuffer(1, length, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
+    // 柔らかいピンクノイズ寄りの滑らかな質感にする
+    let last = 0;
     for (let i = 0; i < length; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.08 * white) / 1.08;
+      data[i] = last * 3.2;
     }
     return buffer;
   },
@@ -49,50 +85,39 @@ export const soundPlugin = {
     if (this.loopsStarted || !this.ctx) return;
     this.loopsStarted = true;
 
-    const rpmOsc = this.ctx.createOscillator();
-    rpmOsc.type = 'sawtooth';
-    rpmOsc.frequency.value = 50;
-    const rpmFilter = this.ctx.createBiquadFilter();
-    rpmFilter.type = 'lowpass';
-    rpmFilter.frequency.value = 240;
-    const rpmGain = this.ctx.createGain();
-    rpmGain.gain.value = 0;
-    rpmOsc.connect(rpmFilter).connect(rpmGain).connect(this.masterGain);
-    rpmOsc.start();
-
+    // 1. 雪面を切る爽やかな滑走音（耳障りなブザー音を廃止）
     const snowSrc = this.ctx.createBufferSource();
     snowSrc.buffer = this.noiseBuffer;
     snowSrc.loop = true;
     const snowFilter = this.ctx.createBiquadFilter();
     snowFilter.type = 'bandpass';
-    snowFilter.frequency.value = 1200;
-    snowFilter.Q.value = 0.8;
+    snowFilter.frequency.value = 1400;
+    snowFilter.Q.value = 0.7;
     const snowGain = this.ctx.createGain();
     snowGain.gain.value = 0;
     snowSrc.connect(snowFilter).connect(snowGain).connect(this.masterGain);
     snowSrc.start();
 
+    // 2. 澄んだ空中風切り音
     const windSrc = this.ctx.createBufferSource();
     windSrc.buffer = this.noiseBuffer;
     windSrc.loop = true;
     const windFilter = this.ctx.createBiquadFilter();
-    windFilter.type = 'bandpass';
-    windFilter.frequency.value = 420;
-    windFilter.Q.value = 1.4;
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 480;
     const windGain = this.ctx.createGain();
     windGain.gain.value = 0;
     windSrc.connect(windFilter).connect(windGain).connect(this.masterGain);
     windSrc.start();
 
-    this.nodes = { rpmOsc, rpmFilter, rpmGain, snowFilter, snowGain, windFilter, windGain };
+    this.nodes = { snowFilter, snowGain, windFilter, windGain };
   },
 
   onReset() {
     if (!this.ctx || !this.loopsStarted) return;
     const now = this.ctx.currentTime;
-    this.nodes.rpmGain.gain.setTargetAtTime(0, now, 0.08);
-    this.nodes.snowGain.gain.setTargetAtTime(0, now, 0.08);
-    this.nodes.windGain.gain.setTargetAtTime(0, now, 0.08);
+    this.nodes.snowGain.gain.setTargetAtTime(0, now, 0.1);
+    this.nodes.windGain.gain.setTargetAtTime(0, now, 0.1);
   },
 
   update(dt, state) {
@@ -100,22 +125,17 @@ export const soundPlugin = {
     const now = this.ctx.currentTime;
     const { phase, tire, wind } = state;
     const speedRatio = Math.min(1, tire.speedKmh / 140);
-    const rpmRatio = Math.min(1, tire.rpm / 900);
 
-    const active = phase === 'APPROACH' || phase === 'FLIGHT' || phase === 'LANDING';
-    const targetRpmGain = active ? 0.02 + rpmRatio * 0.14 : 0;
-    this.nodes.rpmOsc.frequency.setTargetAtTime(45 + rpmRatio * 175, now, 0.05);
-    this.nodes.rpmFilter.frequency.setTargetAtTime(180 + rpmRatio * 620, now, 0.05);
-    this.nodes.rpmGain.gain.setTargetAtTime(targetRpmGain, now, 0.06);
+    // 接地滑走音（BGMを邪魔しない上品なボリューム）
+    const onSnow = (phase === 'APPROACH' || phase === 'LANDING') && tire.grounded && tire.speedKmh > 6;
+    const targetSnowGain = onSnow ? speedRatio * 0.16 : 0;
+    this.nodes.snowFilter.frequency.setTargetAtTime(900 + speedRatio * 1400, now, 0.06);
+    this.nodes.snowGain.gain.setTargetAtTime(targetSnowGain, now, 0.06);
 
-    const onSnow = (phase === 'APPROACH' || phase === 'LANDING') && tire.speedKmh > 5;
-    const targetSnowGain = onSnow ? speedRatio * 0.24 : 0;
-    this.nodes.snowFilter.frequency.setTargetAtTime(800 + speedRatio * 1800, now, 0.05);
-    this.nodes.snowGain.gain.setTargetAtTime(targetSnowGain, now, 0.05);
-
+    // 空中風切り音
     const inAir = phase === 'FLIGHT';
-    const targetWindGain = inAir ? 0.08 + speedRatio * 0.26 + Math.min(0.12, wind.speed * 0.02) : 0;
-    this.nodes.windFilter.frequency.setTargetAtTime(280 + speedRatio * 750, now, 0.08);
+    const targetWindGain = inAir ? 0.05 + speedRatio * 0.18 + Math.min(0.08, wind.speed * 0.012) : 0;
+    this.nodes.windFilter.frequency.setTargetAtTime(320 + speedRatio * 680, now, 0.08);
     this.nodes.windGain.gain.setTargetAtTime(targetWindGain, now, 0.08);
   },
 
@@ -124,94 +144,95 @@ export const soundPlugin = {
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
-    osc.type = 'triangle';
+    osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 1.4, now + 0.05);
-    g.gain.setValueAtTime(0.18, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + 0.045);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     osc.connect(g).connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.07);
+    osc.stop(now + 0.06);
   },
 
   playGaugeLock(power) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const base = 440 + power * 360;
+    const base = 440 + power * 340;
     [base, base * 1.25].forEach((f, i) => {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(f, now + i * 0.04);
-      g.gain.setValueAtTime(0.22, now + i * 0.04);
-      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.18);
+      g.gain.setValueAtTime(0.18, now + i * 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.16);
       osc.connect(g).connect(this.masterGain);
       osc.start(now + i * 0.04);
-      osc.stop(now + i * 0.04 + 0.2);
+      osc.stop(now + i * 0.04 + 0.18);
     });
   },
 
   playTakeoff() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(350, now);
+    filt.frequency.exponentialRampToValueAtTime(1600, now + 0.28);
     const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(160, now);
-    osc.frequency.exponentialRampToValueAtTime(620, now + 0.28);
-    g.gain.setValueAtTime(0.2, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc.connect(g).connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.32);
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    src.connect(filt).connect(g).connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.35);
   },
 
   playLanding(clean) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-
     const osc = this.ctx.createOscillator();
     const og = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(clean ? 130 : 95, now);
-    osc.frequency.exponentialRampToValueAtTime(36, now + 0.18);
-    og.gain.setValueAtTime(clean ? 0.38 : 0.45, now);
-    og.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.frequency.setValueAtTime(clean ? 115 : 85, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+    og.gain.setValueAtTime(clean ? 0.32 : 0.38, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
     osc.connect(og).connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.22);
+    osc.stop(now + 0.2);
 
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filt = this.ctx.createBiquadFilter();
     filt.type = 'lowpass';
-    filt.frequency.value = clean ? 1800 : 750;
+    filt.frequency.value = clean ? 1500 : 700;
     const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(clean ? 0.28 : 0.38, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + (clean ? 0.22 : 0.35));
+    ng.gain.setValueAtTime(clean ? 0.22 : 0.28, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
     src.connect(filt).connect(ng).connect(this.masterGain);
     src.start(now);
-    src.stop(now + 0.38);
+    src.stop(now + 0.28);
   },
 
   playCrowdCheer(intensity = 1.0) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const dur = 2.6;
+    const dur = 2.4;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     src.loop = true;
 
     const filt = this.ctx.createBiquadFilter();
     filt.type = 'bandpass';
-    filt.frequency.setValueAtTime(650, now);
-    filt.frequency.linearRampToValueAtTime(1150, now + 0.6);
-    filt.frequency.linearRampToValueAtTime(780, now + dur);
+    filt.frequency.setValueAtTime(700, now);
+    filt.frequency.linearRampToValueAtTime(1100, now + 0.55);
+    filt.frequency.linearRampToValueAtTime(750, now + dur);
     filt.Q.value = 1.1;
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.32 * intensity, now + 0.35);
+    g.gain.linearRampToValueAtTime(0.24 * intensity, now + 0.35);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     src.connect(filt).connect(g).connect(this.masterGain);
@@ -227,13 +248,13 @@ export const soundPlugin = {
       const t = now + idx * 0.09;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, t);
-      g.gain.setValueAtTime(0.2, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      g.gain.setValueAtTime(0.16, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
       osc.connect(g).connect(this.masterGain);
       osc.start(t);
-      osc.stop(t + 0.45);
+      osc.stop(t + 0.42);
     });
   },
 };
