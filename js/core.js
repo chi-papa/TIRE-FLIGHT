@@ -1,7 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 export class GameKernel {
   constructor(container) {
@@ -23,27 +20,14 @@ export class GameKernel {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(this.renderer.domElement);
 
-    this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
-    this.pmremGenerator.compileEquirectangularShader();
-
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.32,
-      0.55,
-      0.82
-    );
-    this.composer.addPass(this.bloomPass);
-
-    this.hemiLight = new THREE.HemisphereLight(0xbbe1ff, 0x3b5270, 0.85);
+    this.hemiLight = new THREE.HemisphereLight(0xcbe8ff, 0x3b5270, 0.95);
     this.scene.add(this.hemiLight);
 
     this.dirLight = new THREE.DirectionalLight(0xfff5e4, 2.0);
     this.dirLight.position.set(95, 130, 50);
     this.dirLight.castShadow = true;
-    this.dirLight.shadow.mapSize.set(2048, 2048);
-    this.dirLight.shadow.bias = -0.0004;
+    this.dirLight.shadow.mapSize.set(1024, 1024);
+    this.dirLight.shadow.bias = -0.0005;
     this.dirLight.shadow.camera.near = 10;
     this.dirLight.shadow.camera.far = 520;
     const d = 175;
@@ -64,7 +48,7 @@ export class GameKernel {
       tire: {
         pos: new THREE.Vector3(0, 46, 0),
         vel: new THREE.Vector3(),
-        aimAngle: 0, // スタート発射狙い角度（rad）
+        aimAngle: 0,
         pitch: 0,
         roll: 0,
         yaw: 0,
@@ -102,12 +86,6 @@ export class GameKernel {
     this.lastTime = 0;
 
     window.addEventListener('resize', () => this.onResize());
-  }
-
-  updateEnvironmentMap(equirectTexture) {
-    const envRT = this.pmremGenerator.fromEquirectangular(equirectTexture);
-    if (this.scene.environment) this.scene.environment.dispose();
-    this.scene.environment = envRT.texture;
   }
 
   registerPlugin(plugin) { this.plugins.push(plugin); }
@@ -154,13 +132,12 @@ export class GameKernel {
     }
 
     for (const p of this.plugins) if (p.update) p.update(dt, this.state, this);
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
   }
 
   onResize() {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
   }
 }
