@@ -9,13 +9,11 @@ function createTreadBumpTexture(treadId) {
   ctx.fillRect(0, 0, 256, 256);
 
   if (treadId === 'v_tread') {
-    ctx.strokeStyle = '#202020';
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#181818';
+    ctx.lineWidth = 12;
     for (let y = 0; y < 256; y += 32) {
       ctx.beginPath();
-      ctx.moveTo(16, y);
-      ctx.lineTo(128, y + 20);
-      ctx.lineTo(240, y);
+      ctx.moveTo(16, y); ctx.lineTo(128, y + 20); ctx.lineTo(240, y);
       ctx.stroke();
     }
   } else if (treadId === 'block') {
@@ -29,17 +27,36 @@ function createTreadBumpTexture(treadId) {
     ctx.fillStyle = '#ffffff';
     for (let y = 16; y < 256; y += 28) {
       for (let x = 24; x < 256; x += 42) {
-        ctx.beginPath();
-        ctx.arc(x, y, 5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill();
       }
     }
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(6, 1);
+  tex.repeat.set(8, 1);
   return tex;
+}
+
+// 丸みのあるリアルなタイヤ断面（LatheGeometry）を生成
+function createProfiledTireGeometry(radius, width) {
+  const hw = width * 0.5;
+  const rimR = radius * 0.56;
+  const bulge = width * 0.08;
+  const pts = [
+    new THREE.Vector2(rimR, -hw * 0.85),
+    new THREE.Vector2(radius * 0.78, -hw - bulge),
+    new THREE.Vector2(radius * 0.94, -hw * 0.92),
+    new THREE.Vector2(radius, -hw * 0.65),
+    new THREE.Vector2(radius, hw * 0.65),
+    new THREE.Vector2(radius * 0.94, hw * 0.92),
+    new THREE.Vector2(radius * 0.78, hw + bulge),
+    new THREE.Vector2(rimR, hw * 0.85),
+  ];
+  const geo = new THREE.LatheGeometry(pts, 40);
+  geo.rotateZ(Math.PI / 2); // X軸を回転軸にする
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export const tireRegistryPlugin = {
@@ -48,19 +65,19 @@ export const tireRegistryPlugin = {
 
   init(kernel) {
     kernel.registries.tires = [
-      { id: 'standard', icon: 'tire_standard', radius: 0.65, width: 0.42, mass: 18, inertia: 7.5, restitution: 0.35, baseDrag: 0.018, liftBonus: 1.0, windSens: 1.0, torqueWobble: 1.0, steerResp: 1.0, baseGaugeSpeed: 1.35, baseSweetSpot: 0.18, rimColor: 0xe2e8f0, style: 'spoke' },
-      { id: 'racer', icon: 'tire_racer', radius: 0.62, width: 0.28, mass: 12, inertia: 5.2, restitution: 0.28, baseDrag: 0.012, liftBonus: 1.15, windSens: 1.25, torqueWobble: 1.35, steerResp: 1.2, baseGaugeSpeed: 1.8, baseSweetSpot: 0.12, rimColor: 0xe60033, style: 'spoke' },
-      { id: 'offroad', icon: 'tire_offroad', radius: 0.82, width: 0.62, mass: 30, inertia: 15.5, restitution: 0.42, baseDrag: 0.026, liftBonus: 0.9, windSens: 0.65, torqueWobble: 0.75, steerResp: 0.8, baseGaugeSpeed: 1.05, baseSweetSpot: 0.24, rimColor: 0xf59e0b, style: 'spoke' },
-      { id: 'feather', icon: 'tire_feather', radius: 0.60, width: 0.20, mass: 7.5, inertia: 3.4, restitution: 0.24, baseDrag: 0.010, liftBonus: 1.35, windSens: 1.75, torqueWobble: 1.65, steerResp: 1.45, baseGaugeSpeed: 2.0, baseSweetSpot: 0.10, rimColor: 0x38bdf8, style: 'carbon' },
-      { id: 'aero', icon: 'tire_aero', radius: 0.68, width: 0.24, mass: 14, inertia: 8.2, restitution: 0.30, baseDrag: 0.008, liftBonus: 1.55, windSens: 1.95, torqueWobble: 1.2, steerResp: 1.05, baseGaugeSpeed: 1.65, baseSweetSpot: 0.13, rimColor: 0x00e5ff, style: 'dish' },
-      { id: 'flywheel', icon: 'tire_flywheel', radius: 0.74, width: 0.46, mass: 26, inertia: 22.0, restitution: 0.32, baseDrag: 0.019, liftBonus: 1.05, windSens: 0.5, torqueWobble: 1.15, steerResp: 0.65, baseGaugeSpeed: 1.25, baseSweetSpot: 0.16, rimColor: 0xffd700, style: 'weighted' },
+      { id: 'standard', icon: 'tire_standard', radius: 0.65, width: 0.42, mass: 18, inertia: 7.5, restitution: 0.55, baseDrag: 0.018, rollRes: 0.018, liftBonus: 1.0, windSens: 1.0, torqueWobble: 1.0, steerResp: 1.0, baseGaugeSpeed: 1.35, baseSweetSpot: 0.18, rimColor: 0xe2e8f0, style: 'spoke' },
+      { id: 'racer', icon: 'tire_racer', radius: 0.62, width: 0.28, mass: 12, inertia: 5.2, restitution: 0.48, baseDrag: 0.012, rollRes: 0.012, liftBonus: 1.15, windSens: 1.25, torqueWobble: 1.35, steerResp: 1.2, baseGaugeSpeed: 1.8, baseSweetSpot: 0.12, rimColor: 0xe60033, style: 'spoke' },
+      { id: 'offroad', icon: 'tire_offroad', radius: 0.82, width: 0.62, mass: 32, inertia: 16.5, restitution: 0.68, baseDrag: 0.026, rollRes: 0.026, liftBonus: 0.9, windSens: 0.65, torqueWobble: 0.75, steerResp: 0.8, baseGaugeSpeed: 1.05, baseSweetSpot: 0.24, rimColor: 0xf59e0b, style: 'spoke' },
+      { id: 'feather', icon: 'tire_feather', radius: 0.60, width: 0.20, mass: 7.5, inertia: 3.4, restitution: 0.42, baseDrag: 0.010, rollRes: 0.010, liftBonus: 1.35, windSens: 1.65, torqueWobble: 1.65, steerResp: 1.45, baseGaugeSpeed: 2.0, baseSweetSpot: 0.10, rimColor: 0x38bdf8, style: 'carbon' },
+      { id: 'aero', icon: 'tire_aero', radius: 0.68, width: 0.24, mass: 14, inertia: 8.2, restitution: 0.50, baseDrag: 0.008, rollRes: 0.013, liftBonus: 1.55, windSens: 1.85, torqueWobble: 1.2, steerResp: 1.05, baseGaugeSpeed: 1.65, baseSweetSpot: 0.13, rimColor: 0x00e5ff, style: 'dish' },
+      { id: 'flywheel', icon: 'tire_flywheel', radius: 0.74, width: 0.46, mass: 28, inertia: 23.0, restitution: 0.58, baseDrag: 0.019, rollRes: 0.015, liftBonus: 1.05, windSens: 0.55, torqueWobble: 1.15, steerResp: 0.65, baseGaugeSpeed: 1.25, baseSweetSpot: 0.16, rimColor: 0xffd700, style: 'weighted' },
     ];
 
     kernel.registries.treads = [
-      { id: 'slick', icon: 'tread_slick', gripMod: 0.72, dragMod: 0.78, magnusMod: 0.75, massAdd: 0, sweetMod: 0.75, speedMod: 1.2 },
-      { id: 'v_tread', icon: 'tread_v', gripMod: 1.0, dragMod: 1.0, magnusMod: 1.0, massAdd: 1.0, sweetMod: 1.0, speedMod: 1.0 },
-      { id: 'block', icon: 'tread_block', gripMod: 1.25, dragMod: 1.22, magnusMod: 1.45, massAdd: 2.5, sweetMod: 1.22, speedMod: 0.88 },
-      { id: 'spike', icon: 'tread_spike', gripMod: 1.45, dragMod: 1.15, magnusMod: 1.05, massAdd: 4.0, sweetMod: 0.88, speedMod: 1.1 },
+      { id: 'slick', icon: 'tread_slick', gripMod: 0.72, dragMod: 0.78, rollMod: 0.75, magnusMod: 0.75, massAdd: 0, sweetMod: 0.75, speedMod: 1.2 },
+      { id: 'v_tread', icon: 'tread_v', gripMod: 1.0, dragMod: 1.0, rollMod: 1.0, magnusMod: 1.0, massAdd: 1.0, sweetMod: 1.0, speedMod: 1.0 },
+      { id: 'block', icon: 'tread_block', gripMod: 1.25, dragMod: 1.22, rollMod: 1.35, magnusMod: 1.45, massAdd: 2.5, sweetMod: 1.22, speedMod: 0.88 },
+      { id: 'spike', icon: 'tread_spike', gripMod: 1.45, dragMod: 1.15, rollMod: 1.15, magnusMod: 1.05, massAdd: 4.0, sweetMod: 0.88, speedMod: 1.1 },
     ];
 
     kernel.services.getCurrentTireConfig = () => {
@@ -73,6 +90,7 @@ export const tireRegistryPlugin = {
         inertia: t.inertia + tr.massAdd * 0.5,
         grip: tr.gripMod,
         drag: t.baseDrag * tr.dragMod,
+        rollRes: t.rollRes * tr.rollMod,
         magnus: tr.magnusMod,
         gaugeSpeed: t.baseGaugeSpeed * tr.speedMod,
         sweetSpot: Math.min(0.32, Math.max(0.07, t.baseSweetSpot * tr.sweetMod)),
@@ -94,33 +112,43 @@ export const tireRegistryPlugin = {
 
     const bumpMap = createTreadBumpTexture(cfg.treadId);
     const rubberMat = new THREE.MeshStandardMaterial({
-      color: 0x1e242b,
-      roughness: cfg.treadId === 'slick' ? 0.32 : 0.82,
+      color: 0x181c22,
+      roughness: cfg.treadId === 'slick' ? 0.28 : 0.72,
+      metalness: 0.08,
       bumpMap,
-      bumpScale: cfg.treadId === 'slick' ? 0.0 : 0.08,
+      bumpScale: cfg.treadId === 'slick' ? 0.0 : 0.09,
     });
 
-    const tireGeo = new THREE.CylinderGeometry(cfg.radius, cfg.radius, cfg.width, 32);
-    tireGeo.rotateZ(Math.PI / 2);
-    const tireMesh = new THREE.Mesh(tireGeo, rubberMat);
+    // 本物のタイヤ断面形状
+    const tireMesh = new THREE.Mesh(createProfiledTireGeometry(cfg.radius, cfg.width), rubberMat);
     tireMesh.castShadow = true;
     this.tireGroup.add(tireMesh);
 
-    const rimMat = new THREE.MeshStandardMaterial({ color: cfg.rimColor, metalness: 0.72, roughness: 0.22 });
+    // 金属反射が映えるリム
+    const rimMat = new THREE.MeshStandardMaterial({ color: cfg.rimColor, metalness: 0.88, roughness: 0.16 });
+    const hubMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.25 });
+
+    // リムリング
+    const rimGeo = new THREE.TorusGeometry(cfg.radius * 0.56, 0.04, 12, 32);
+    rimGeo.rotateY(Math.PI / 2);
+    [-cfg.width * 0.38, cfg.width * 0.38].forEach((x) => {
+      const ring = new THREE.Mesh(rimGeo, rimMat);
+      ring.position.x = x;
+      this.tireGroup.add(ring);
+    });
 
     if (cfg.style === 'dish') {
-      const dishGeo = new THREE.CylinderGeometry(cfg.radius * 0.78, cfg.radius * 0.78, cfg.width + 0.03, 24);
+      const dishGeo = new THREE.CylinderGeometry(cfg.radius * 0.56, cfg.radius * 0.56, cfg.width * 0.72, 32);
       dishGeo.rotateZ(Math.PI / 2);
       this.tireGroup.add(new THREE.Mesh(dishGeo, rimMat));
     } else {
-      const rimGeo = new THREE.CylinderGeometry(cfg.radius * 0.58, cfg.radius * 0.58, cfg.width + 0.03, 18);
-      rimGeo.rotateZ(Math.PI / 2);
-      this.tireGroup.add(new THREE.Mesh(rimGeo, rimMat));
+      const hubGeo = new THREE.CylinderGeometry(cfg.radius * 0.2, cfg.radius * 0.2, cfg.width * 0.75, 16);
+      hubGeo.rotateZ(Math.PI / 2);
+      this.tireGroup.add(new THREE.Mesh(hubGeo, hubMat));
 
-      const spokeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.5, roughness: 0.3 });
       const spokeCount = cfg.style === 'carbon' ? 3 : 5;
       for (let i = 0; i < spokeCount; i++) {
-        const spoke = new THREE.Mesh(new THREE.BoxGeometry(cfg.width + 0.06, cfg.radius * 1.1, 0.07), spokeMat);
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(cfg.width * 0.45, cfg.radius * 1.08, 0.06), rimMat);
         spoke.rotation.x = (i * Math.PI) / spokeCount;
         this.tireGroup.add(spoke);
       }
@@ -128,8 +156,8 @@ export const tireRegistryPlugin = {
       if (cfg.style === 'weighted') {
         for (let i = 0; i < 6; i++) {
           const ang = (i * Math.PI * 2) / 6;
-          const w = new THREE.Mesh(new THREE.BoxGeometry(cfg.width + 0.08, 0.14, 0.14), rimMat);
-          w.position.set(0, Math.cos(ang) * cfg.radius * 0.68, Math.sin(ang) * cfg.radius * 0.68);
+          const w = new THREE.Mesh(new THREE.BoxGeometry(cfg.width * 0.7, 0.14, 0.14), rimMat);
+          w.position.set(0, Math.cos(ang) * cfg.radius * 0.48, Math.sin(ang) * cfg.radius * 0.48);
           this.tireGroup.add(w);
         }
       }
