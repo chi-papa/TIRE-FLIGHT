@@ -101,7 +101,7 @@ export const vfxCameraPlugin = {
     for (let i = 0; i < count; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 120;
       pos[i * 3 + 1] = Math.random() * 80 - 20;
-      pos[i * 3 + 2] = Math.random() * 260;
+      pos[i * 3 + 2] = Math.random() * 480;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -123,7 +123,7 @@ export const vfxCameraPlugin = {
     for (let i = 0; i < count; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const z = 76 + (i / count) * 158;
-      const x = side * (16.5 + Math.random() * 6.5);
+      const x = side * (18.5 + Math.random() * 6.5);
       const y = kernel.services.getTerrainHeight(x, z) + 1.5 + Math.random() * 0.6;
       this.crowdBasePos.push({ x, y, z, phase: Math.random() * Math.PI * 2 });
 
@@ -158,7 +158,7 @@ export const vfxCameraPlugin = {
     this.trailLine.geometry.setFromPoints([]);
     if (state.bestDistance > 0) {
       const z = 60 + state.bestDistance;
-      this.bestFlag.position.set(12, kernel.services.getTerrainHeight(12, z), z);
+      this.bestFlag.position.set(14, kernel.services.getTerrainHeight(14, z), z);
       this.bestFlag.visible = true;
     }
   },
@@ -166,7 +166,6 @@ export const vfxCameraPlugin = {
   update(dt, state, kernel) {
     const tp = state.tire.pos;
 
-    // 1. タイヤ接地影
     if (this.contactShadow) {
       const groundY = kernel.services.getTerrainHeight(tp.x, tp.z);
       const normal = kernel.services.getTerrainNormal(tp.x, tp.z);
@@ -179,7 +178,6 @@ export const vfxCameraPlugin = {
       this.contactShadow.material.opacity = Math.max(0.06, 0.58 - heightAbove * 0.03);
     }
 
-    // 2. 雪煙パーティクル（助走・着地中にタイヤ接地面から発生）
     if (this.sprayPoints) {
       const posAttr = this.sprayPoints.geometry.attributes.position;
       const emitting = (state.phase === 'APPROACH' || state.phase === 'LANDING') && state.tire.speedKmh > 12;
@@ -211,14 +209,12 @@ export const vfxCameraPlugin = {
       posAttr.needsUpdate = true;
     }
 
-    // 3. 観客ウェーブ＆カメラフラッシュ
     if (this.crowdMesh) {
       const dummy = new THREE.Object3D();
       const t = performance.now() * 0.009;
       const amp = this.cheerTimer > 0 ? 1.25 : 0.08;
       if (this.cheerTimer > 0) {
         this.cheerTimer = Math.max(0, this.cheerTimer - dt);
-        // 客席でランダムにフラッシュ発光
         if (Math.random() < 0.35) {
           const b = this.crowdBasePos[Math.floor(Math.random() * this.crowdBasePos.length)];
           this.flashLight.position.set(b.x, b.y + 2, b.z);
@@ -240,7 +236,6 @@ export const vfxCameraPlugin = {
       this.crowdMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 4. 紙吹雪パーティクル
     if (this.confettiMesh) {
       const dummy = new THREE.Object3D();
       for (let i = 0; i < this.confettiData.length; i++) {
@@ -264,7 +259,6 @@ export const vfxCameraPlugin = {
       this.confettiMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 5. 空気中の微細な雪
     if (this.ambientSnow) {
       const posAttr = this.ambientSnow.geometry.attributes.position;
       for (let i = 0; i < posAttr.count; i++) {
@@ -275,12 +269,11 @@ export const vfxCameraPlugin = {
       posAttr.needsUpdate = true;
     }
 
-    // 6. 軌道トレイル
     if (state.currentTrail.length > 1) {
       this.trailLine.geometry.setFromPoints(state.currentTrail);
+      this.trailLine.material.color.setHex(state.tire.isGliding ? 0xffd700 : 0x00e5ff);
     }
 
-    // 7. 接地面＋ジャンプ台全体を見渡すダイナミックカメラ
     const cam = kernel.camera;
     const targetPos = new THREE.Vector3();
     const lookTarget = new THREE.Vector3();
@@ -294,9 +287,10 @@ export const vfxCameraPlugin = {
       lookTarget.set(tp.x, tp.y - 2.6, tp.z + 16);
       cam.fov = THREE.MathUtils.lerp(cam.fov, 68, dt * 3);
     } else if (state.phase === 'FLIGHT') {
-      targetPos.set(tp.x + 8.5, tp.y + 3.2, tp.z - 11.5);
-      lookTarget.set(tp.x, tp.y - 1.5, tp.z + 10);
-      cam.fov = THREE.MathUtils.lerp(cam.fov, 74, dt * 2.5);
+      const sweep = Math.sin(Math.min(1.4, (state.tire.airTime || 0) * 0.45)) * 5.5;
+      targetPos.set(tp.x + 8.5 + sweep, tp.y + 1.8, tp.z - 10.5);
+      lookTarget.set(tp.x, tp.y - 1.2, tp.z + 12);
+      cam.fov = THREE.MathUtils.lerp(cam.fov, state.tire.isGliding ? 78 : 72, dt * 2.5);
     } else if (state.phase === 'LANDING') {
       targetPos.set(tp.x + 9.5, tp.y + 3.8, tp.z - 11.5);
       lookTarget.set(tp.x, tp.y - 0.5, tp.z + 6);
