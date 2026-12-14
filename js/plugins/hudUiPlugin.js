@@ -245,7 +245,6 @@ export const hudUiPlugin = {
   },
 
   update(dt, state, kernel) {
-    // パワーゲージ往復
     if (state.phase === 'GAUGE') {
       const cfg = kernel.services.getCurrentTireConfig();
       state.gaugeValue += this.gaugeDir * cfg.gaugeSpeed * dt;
@@ -259,7 +258,6 @@ export const hudUiPlugin = {
       document.getElementById('gauge-cursor').style.left = `${state.gaugeValue * 100}%`;
     }
 
-    // リアルタイム数値＆動くSVG計器
     document.getElementById('hud-speed').textContent = state.tire.speedKmh;
     document.getElementById('hud-rpm').textContent = state.tire.rpm;
     document.getElementById('hud-dist').textContent = state.tire.distance.toFixed(1);
@@ -274,7 +272,6 @@ export const hudUiPlugin = {
     att.style.transform = `rotate(${rollDeg}deg)`;
     document.getElementById('hud-pitch-val').textContent = `${Math.round((state.tire.pitch * 180) / Math.PI)}°`;
 
-    // ジャイロ安定リング発光（助走中は中央ラインチャージでゴールド発光）
     const ring = document.getElementById('hud-gyro-ring');
     if (state.phase === 'APPROACH') {
       const ch = state.tire.centerCharge || 0;
