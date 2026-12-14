@@ -13,7 +13,6 @@ function getStage1Height(z) {
   }
 }
 
-// 1. 高精細スカイドーム（太陽グロウ＋アルプスの澄んだ青空）
 function createSkyDome() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -29,7 +28,6 @@ function createSkyDome() {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // 太陽とソフトなハロー
   const sunX = 700, sunY = 160;
   const sun = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, 150);
   sun.addColorStop(0.0, 'rgba(255, 254, 240, 1)');
@@ -47,7 +45,6 @@ function createSkyDome() {
   );
 }
 
-// 2. ゆっくり流れる雲レイヤー（CanvasTexture）
 function createCloudLayer() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
@@ -79,7 +76,6 @@ function createCloudLayer() {
   );
 }
 
-// 3. 雪面テクスチャ
 function createSnowTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -95,18 +91,16 @@ function createSnowTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(8, 36);
+  tex.repeat.set(8, 60);
   return tex;
 }
 
-// 4. 大型電光掲示板（CanvasTexture）
 function createJumboScreenTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  // ダークネイビー背景＋斜めアクセント
   ctx.fillStyle = '#091122';
   ctx.fillRect(0, 0, 512, 256);
   ctx.fillStyle = '#e60033';
@@ -118,11 +112,9 @@ function createJumboScreenTexture() {
   ctx.closePath();
   ctx.fill();
 
-  // シアンライン
   ctx.fillStyle = '#00e5ff';
   ctx.fillRect(0, 236, 512, 20);
 
-  // テキスト＆ロゴ風グラフィック
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 44px sans-serif';
   ctx.fillText('WORLD CUP', 165, 95);
@@ -130,7 +122,6 @@ function createJumboScreenTexture() {
   ctx.font = '800 30px sans-serif';
   ctx.fillText('ALPS ARENA  •  K-105', 165, 148);
 
-  // 日の丸アイコン
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(28, 86, 76, 50);
   ctx.fillStyle = '#bc002d';
@@ -143,7 +134,6 @@ function createJumboScreenTexture() {
   return tex;
 }
 
-// 5. プロシージャル・アルプス連峰（360度リング状）
 function createAlpineRange() {
   const segs = 96;
   const rings = 5;
@@ -155,24 +145,22 @@ function createAlpineRange() {
   const cSnow = new THREE.Color(0xf8fafc);
 
   for (let i = 0; i < pos.count; i++) {
-    const u = pos.getX(i) + 0.5; // 0..1 (角度)
-    const v = pos.getY(i) + 0.5; // 0..1 (手前..奥)
+    const u = pos.getX(i) + 0.5;
+    const v = pos.getY(i) + 0.5;
     const angle = u * Math.PI * 2;
-    const radius = 280 + v * 360;
+    const radius = 360 + v * 380;
 
-    // 複数のサイン波を重ねて自然な稜線を生成
     const ridge =
       Math.sin(angle * 7 + 0.5) * 42 +
       Math.sin(angle * 15 + 1.8) * 24 +
       Math.cos(angle * 29) * 10;
-    const peakFactor = Math.sin(v * Math.PI); // 中央リングが最も高い
+    const peakFactor = Math.sin(v * Math.PI);
     const h = Math.max(-55, -55 + (95 + ridge) * peakFactor);
 
     const x = Math.cos(angle) * radius;
-    const z = Math.sin(angle) * radius + 120;
+    const z = Math.sin(angle) * radius + 200;
     pos.setXYZ(i, x, h, z);
 
-    // 標高に応じた頂点カラー（岩肌→雪原）
     const col = new THREE.Color();
     if (h > 25) col.copy(cSnow);
     else if (h > -5) col.copy(cMid).lerp(cSnow, (h + 5) / 30);
@@ -238,19 +226,18 @@ export const stageWeatherPlugin = {
     kernel.scene.add(createSkyDome());
     this.cloudMesh = createCloudLayer();
     kernel.scene.add(this.cloudMesh);
-    kernel.scene.fog = new THREE.FogExp2(stage.fogColor, 0.0014);
+    kernel.scene.fog = new THREE.FogExp2(stage.fogColor, 0.0012);
 
-    // 周囲360度のアルプス連峰
     kernel.scene.add(createAlpineRange());
 
     const snowTex = createSnowTexture();
 
-    // 1. ランディングバーン（z=60..280）
-    const landGeo = new THREE.PlaneGeometry(32, 220, 14, 160);
+    // 1. ランディングバーン（z=60..560 まで延長）
+    const landGeo = new THREE.PlaneGeometry(36, 500, 14, 240);
     landGeo.rotateX(-Math.PI / 2);
     const lPos = landGeo.attributes.position;
     for (let i = 0; i < lPos.count; i++) {
-      const z = lPos.getZ(i) + 170;
+      const z = lPos.getZ(i) + 310;
       lPos.setZ(i, z);
       lPos.setY(i, stage.heightFn(z));
     }
@@ -282,7 +269,7 @@ export const stageWeatherPlugin = {
     rampMesh.receiveShadow = true;
     kernel.scene.add(rampMesh);
 
-    // 3. スタートゲート（国際大会風アーチ）
+    // 3. スタートゲート
     const startY = stage.heightFn(0);
     const gateMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.35 });
     const redMat = new THREE.MeshStandardMaterial({ color: 0xe60033, roughness: 0.35 });
@@ -343,7 +330,7 @@ export const stageWeatherPlugin = {
       });
     });
 
-    // 6. 観客用スタジアム階段スタンド＆スポンサー風バナーボード
+    // 6. 観客用スタジアム階段スタンド＆バナーボード
     const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
     const bannerColors = [0xe60033, 0x0284c7, 0x0f172a, 0xf8fafc];
     for (let z = 75; z < 235; z += 16) {
@@ -352,23 +339,22 @@ export const stageWeatherPlugin = {
       const bMat = new THREE.MeshStandardMaterial({ color: bColor, roughness: 0.4 });
       [-1, 1].forEach((side) => {
         const stand = new THREE.Mesh(new THREE.BoxGeometry(9, 2.5, 15.6), standMat);
-        stand.position.set(side * 20, y - 0.4, z + 8);
+        stand.position.set(side * 22, y - 0.4, z + 8);
         stand.receiveShadow = true;
         kernel.scene.add(stand);
 
-        // コース脇バナーボード
         const board = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.3, 15.2), bMat);
-        board.position.set(side * 15.6, y + 0.65, z + 8);
+        board.position.set(side * 17.6, y + 0.65, z + 8);
         kernel.scene.add(board);
       });
     }
 
-    // 7. 大型照明タワー（スタジアム左右に4基）
+    // 7. 大型照明タワー
     const towerMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.6, roughness: 0.4 });
     const ledMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
     [105, 195].forEach((z) => {
       const y = stage.heightFn(z);
-      [-28, 28].forEach((x) => {
+      [-30, 30].forEach((x) => {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.75, 34, 8), towerMat);
         pole.position.set(x, y + 17, z);
         kernel.scene.add(pole);
@@ -385,8 +371,8 @@ export const stageWeatherPlugin = {
       });
     });
 
-    // 8. 大型電光ビジョン（コース終端のスタジアム正面）
-    const endZ = 252;
+    // 8. 大型電光ビジョン（コース終端の奥へ配置）
+    const endZ = 520;
     const endY = stage.heightFn(endZ);
     const screenTex = createJumboScreenTexture();
     const frame = new THREE.Mesh(new THREE.BoxGeometry(26, 13.5, 1.4), gateMat);
@@ -407,12 +393,12 @@ export const stageWeatherPlugin = {
       kernel.scene.add(leg);
     });
 
-    // 9. 距離ライン（20mごと＋K点＋ヒルサイズ）
-    for (let d = 20; d <= 180; d += 20) {
+    // 9. 距離ライン（20mごと・440m地点まで描画）
+    for (let d = 20; d <= 440; d += 20) {
       const z = 60 + d;
       const y = stage.heightFn(z) + 0.06;
       const mLine = new THREE.Mesh(
-        new THREE.BoxGeometry(31, 0.08, 0.25),
+        new THREE.BoxGeometry(35, 0.08, 0.25),
         new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.45 })
       );
       mLine.position.set(0, y, z);
@@ -424,18 +410,18 @@ export const stageWeatherPlugin = {
     ].forEach((m) => {
       const z = 60 + m.dist;
       const y = stage.heightFn(z) + 0.1;
-      const line = new THREE.Mesh(new THREE.BoxGeometry(31.5, 0.16, 0.95), new THREE.MeshBasicMaterial({ color: m.color }));
+      const line = new THREE.Mesh(new THREE.BoxGeometry(35.5, 0.16, 0.95), new THREE.MeshBasicMaterial({ color: m.color }));
       line.position.set(0, y, z);
       kernel.scene.add(line);
     });
 
-    // 10. 針葉樹林（コース外側の雪斜面）
+    // 10. 針葉樹林
     const treeMat = new THREE.MeshStandardMaterial({ color: 0x164232, flatShading: true, roughness: 0.9 });
     const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, flatShading: true, roughness: 0.8 });
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 80; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const z = 10 + Math.random() * 245;
-      const x = side * (30 + Math.random() * 65);
+      const z = 10 + Math.random() * 480;
+      const x = side * (32 + Math.random() * 65);
       const y = stage.heightFn(z) - 2 + Math.random() * 6;
       const h = 5 + Math.random() * 6.5;
       const tree = new THREE.Group();
@@ -456,7 +442,6 @@ export const stageWeatherPlugin = {
   },
 
   update(dt) {
-    // 雲レイヤーをゆっくり流す
     if (this.cloudMesh) {
       this.cloudMesh.rotation.y += dt * 0.008;
     }
