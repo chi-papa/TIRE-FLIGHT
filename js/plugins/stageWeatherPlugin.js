@@ -55,7 +55,6 @@ function createSkyTexture(theme) {
   }
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -209,7 +208,6 @@ export const stageWeatherPlugin = {
   aimLineMesh: null,
 
   init(kernel) {
-    // 各ステージに斜めコース（trackSkew: z=60地点での横シフト量）と天候を設定
     kernel.registries.stages = [
       { id: 'stage1', num: 1, unlocked: true, surface: 'snow', theme: 'snow', weather: 'clear', fogColor: 0xe6f2ff, trackSkew: 0.0, friction: 0.035, bounceMod: 0.85, rollResMod: 1.0, windDir: 0.35, windSpeed: 2.8, kPoint: 105, hillSize: 135, heightFn: getStageHeight },
       { id: 'stage2', num: 2, unlocked: true, surface: 'grass', theme: 'rain', weather: 'rain', fogColor: 0x64748b, trackSkew: 3.6, friction: 0.055, bounceMod: 1.05, rollResMod: 1.45, windDir: 1.45, windSpeed: 7.8, kPoint: 115, hillSize: 145, heightFn: getStageHeight },
@@ -222,7 +220,6 @@ export const stageWeatherPlugin = {
 
     kernel.services.getTerrainHeight = (x, z) => kernel.services.getCurrentStage().heightFn(z);
 
-    // 斜めコース対応：任意のz地点におけるコース中心X座標を返す
     kernel.services.getTrackCenterX = (z) => {
       const stage = kernel.services.getCurrentStage();
       const clampedZ = Math.max(0, Math.min(60, z));
@@ -253,14 +250,12 @@ export const stageWeatherPlugin = {
     kernel.on('tread:changed', () => this.rebuildBuffZone(kernel));
   },
 
-  // 選んだタイヤ・溝に合わせて「ジャイロバフ範囲（％）」の3D発光ゾーンを可変描画
   rebuildBuffZone(kernel) {
     while (this.buffZoneGroup.children.length) this.buffZoneGroup.remove(this.buffZoneGroup.children[0]);
     const cfg = kernel.services.getCurrentTireConfig();
     const stage = kernel.services.getCurrentStage();
     const hw = cfg.buffHalfWidth;
 
-    // 1. バフ範囲の半透明発光ベルト（コース中央）
     const segs = 60;
     const geo = new THREE.PlaneGeometry(hw * 2, 60, 2, segs);
     geo.rotateX(-Math.PI / 2);
@@ -275,20 +270,19 @@ export const stageWeatherPlugin = {
     const zoneMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.28,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     this.buffZoneGroup.add(new THREE.Mesh(geo, zoneMat));
 
-    // 2. バフ範囲の左右境界ライン（真っすぐな架空線）
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffd700 });
     [-hw, hw].forEach((offset) => {
       const pts = [];
       for (let z = 0; z <= 60; z += 1.0) {
         pts.push(new THREE.Vector3(kernel.services.getTrackCenterX(z) + offset, stage.heightFn(z) + 0.09, z));
       }
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.04, 6, false), edgeMat);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.045, 6, false), edgeMat);
       this.buffZoneGroup.add(tube);
     });
   },
@@ -299,7 +293,6 @@ export const stageWeatherPlugin = {
     const isRain = stage.weather === 'rain';
 
     const skyTex = createSkyTexture(stage.theme);
-    kernel.updateEnvironmentMap(skyTex);
     this.envGroup.add(new THREE.Mesh(
       new THREE.SphereGeometry(1100, 36, 24),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
@@ -308,10 +301,8 @@ export const stageWeatherPlugin = {
     kernel.dirLight.intensity = isRain ? 0.95 : stage.theme === 'night' ? 0.9 : stage.theme === 'sunset' ? 2.4 : 2.0;
     kernel.dirLight.color.setHex(stage.theme === 'sunset' ? 0xffb36b : isRain || stage.theme === 'night' ? 0x93c5fd : 0xfff5e4);
 
-    // 周囲の景色（アルプス山脈）
     this.envGroup.add(createAlpineRange(stage.theme));
 
-    // 一体化した白（路面）の世界
     const surfTex = createSurfaceTexture(stage.surface, isRain);
     const worldGeo = new THREE.PlaneGeometry(180, 580, 24, 280);
     worldGeo.rotateX(-Math.PI / 2);
@@ -333,7 +324,7 @@ export const stageWeatherPlugin = {
     worldMesh.receiveShadow = true;
     this.envGroup.add(worldMesh);
 
-    // コース外枠の架空ガイドライン（斜めコース対応）
+    // コース外枠の架空ガイドライン
     const outerMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.45 });
     [-4.5, 4.5].forEach((offset) => {
       const pts = [];
@@ -343,7 +334,6 @@ export const stageWeatherPlugin = {
       this.envGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.045, 6, false), outerMat));
     });
 
-    // カンテ先端（z=60）の赤い架空ライン
     const takeoffX = kernel.services.getTrackCenterX(60);
     const edge = new THREE.Mesh(new THREE.BoxGeometry(10, 0.12, 0.45), new THREE.MeshBasicMaterial({ color: 0xe60033 }));
     edge.position.set(takeoffX, stage.heightFn(60) + 0.08, 60);
@@ -355,7 +345,7 @@ export const stageWeatherPlugin = {
     this.aimLineMesh = new THREE.Line(aimGeo, aimMat);
     this.envGroup.add(this.aimLineMesh);
 
-    // 観客用スタジアム階段スタンド（両脇）
+    // 観客用スタジアム階段スタンド
     const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
     const bannerColors = [0xe60033, 0x0284c7, 0x0f172a, 0xf8fafc];
     for (let z = 72; z < 252; z += 18) {
@@ -375,9 +365,16 @@ export const stageWeatherPlugin = {
       });
     }
 
-    // 大型照明タワー
+    // 大型照明タワー（光ハロー付き）
     const towerMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.35 });
     const ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: 0xbbeeff,
+      transparent: true,
+      opacity: 0.28,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
     [100, 200].forEach((z) => {
       const y = stage.heightFn(z);
       [-35, 35].forEach((x) => {
@@ -395,6 +392,11 @@ export const stageWeatherPlugin = {
         led.position.set(px + (x > 0 ? -0.6 : 0.6), y + 38, z);
         led.lookAt(takeoffX, y, z);
         this.envGroup.add(led);
+
+        const halo = new THREE.Mesh(new THREE.PlaneGeometry(14, 7), glowMat);
+        halo.position.set(px + (x > 0 ? -0.8 : 0.8), y + 38, z);
+        halo.lookAt(takeoffX, y, z);
+        this.envGroup.add(halo);
       });
     });
 
@@ -464,7 +466,6 @@ export const stageWeatherPlugin = {
   },
 
   update(dt, state, kernel) {
-    // SETUP / GAUGE 中にスタート狙い角度の3D予測線をリアルタイム更新
     if (this.aimLineMesh) {
       const showAim = state.phase === 'SETUP' || state.phase === 'GAUGE';
       this.aimLineMesh.visible = showAim;
@@ -481,15 +482,14 @@ export const stageWeatherPlugin = {
       }
     }
 
-    // 助走中にバフ範囲内にいるとベルトがゴールドに輝く
     if (this.buffZoneGroup && this.buffZoneGroup.children[0]) {
       const mat = this.buffZoneGroup.children[0].material;
       if (state.phase === 'APPROACH' && state.tire.onCenterLine) {
         mat.color.setHex(0xffd700);
-        mat.opacity = 0.42;
+        mat.opacity = 0.45;
       } else {
         mat.color.setHex(0x00e5ff);
-        mat.opacity = 0.24;
+        mat.opacity = 0.28;
       }
     }
   },
