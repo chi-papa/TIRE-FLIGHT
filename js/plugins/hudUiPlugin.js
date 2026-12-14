@@ -121,6 +121,14 @@ export const hudUiPlugin = {
       )
       .join('');
 
+    stWrap.querySelectorAll('button').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        kernel.state.stageId = btn.dataset.stage;
+        kernel.emit('stage:changed', kernel.state.stageId);
+        this.renderSelectors(kernel);
+      })
+    );
+
     tireWrap.querySelectorAll('button').forEach((btn) =>
       btn.addEventListener('click', () => {
         kernel.state.tireId = btn.dataset.tire;
@@ -128,6 +136,7 @@ export const hudUiPlugin = {
         this.renderSelectors(kernel);
       })
     );
+
     treadWrap.querySelectorAll('button').forEach((btn) =>
       btn.addEventListener('click', () => {
         kernel.state.treadId = btn.dataset.tread;
