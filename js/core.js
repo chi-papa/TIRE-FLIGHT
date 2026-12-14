@@ -23,22 +23,19 @@ export class GameKernel {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.container.appendChild(this.renderer.domElement);
 
-    // PMREM環境マップ生成器（金属リム・ゴムのリアル反射用）
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.pmremGenerator.compileEquirectangularShader();
 
-    // ポストプロセス（シネマティックBloom）
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.32, // 強度
-      0.55, // 半径
-      0.82  // しきい値（太陽・照明・発光ラインだけ光らせる）
+      0.32,
+      0.55,
+      0.82
     );
     this.composer.addPass(this.bloomPass);
 
-    // ライティング
     this.hemiLight = new THREE.HemisphereLight(0xbbe1ff, 0x3b5270, 0.85);
     this.scene.add(this.hemiLight);
 
@@ -67,6 +64,7 @@ export class GameKernel {
       tire: {
         pos: new THREE.Vector3(0, 46, 0),
         vel: new THREE.Vector3(),
+        aimAngle: 0, // スタート発射狙い角度（rad）
         pitch: 0,
         roll: 0,
         yaw: 0,
