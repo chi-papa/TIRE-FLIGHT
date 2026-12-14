@@ -200,21 +200,30 @@ export const physicsGyroPlugin = {
           t.roll = THREE.MathUtils.lerp(t.roll, targetRoll, Math.min(1, dt * 8));
         }
 
-        // 下り坂では加速、アウトランの上り坂（slopeTan.y > 0）では重力で自然にブレーキがかかる
-        const slopeAccel = -PHYS.GRAVITY * slopeTan.y * (t.toppled ? 0.25 : 0.72);
+        // 下り坂の加速＋転がり抵抗（水平区間では自然に減速してピタッと止まる）
+        const slopeAccel = -PHYS.GRAVITY * slopeTan.y * (t.toppled ? 0.18 : 0.55);
         const rollResistance = t.toppled
           ? 2.8 + stage.friction * 18
-          : (cfg.rollRes * stage.rollResMod * 18) + stage.friction * 6;
+          : (cfg.rollRes * stage.rollResMod * 16) + stage.friction * 5;
 
         t.vel.addScaledVector(slopeTan, slopeAccel * dt);
         t.vel.multiplyScalar(Math.max(0, 1 - rollResistance * dt));
+
+        // 低速時にダラダラ転がり続けないための一定の転がり摩擦
+        const speedNow = t.vel.length();
+        const constBrake = (t.toppled ? 8.5 : 1.8 * stage.rollResMod) * dt;
+        if (speedNow > constBrake) {
+          t.vel.multiplyScalar((speedNow - constBrake) / speedNow);
+        } else {
+          t.vel.set(0, 0, 0);
+        }
+
         t.pos.addScaledVector(t.vel, dt);
         t.pos.y = groundY;
         t.spinSpeed = t.toppled ? t.spinSpeed * (1 - 4 * dt) : Math.max(0, t.vel.z) / cfg.radius;
       }
 
-      // 前進速度が尽きて自然に停止した地点（上り坂の最高到達点含む）で計測完了
-      if ((t.grounded && (t.vel.z < 0.75 || t.vel.length() < 0.75)) || t.pos.z > 820) {
+      if ((t.grounded && t.vel.length() < 0.65) || t.pos.z > 1100) {
         t.vel.set(0, 0, 0);
         t.spinSpeed = 0;
         state.phase = 'RESULT';
