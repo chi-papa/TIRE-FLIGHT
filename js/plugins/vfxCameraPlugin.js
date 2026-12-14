@@ -24,12 +24,15 @@ export const vfxCameraPlugin = {
     this.buildConfetti(kernel);
     this.buildAmbientSnow(kernel);
 
-    this.flashLight = new THREE.PointLight(0xffffff, 0, 50);
+    this.flashLight = new THREE.PointLight(0xffffff, 0, 70);
     kernel.scene.add(this.flashLight);
 
     kernel.on('crowd:cheer', (p) => {
-      this.cheerTimer = 4.2 * (p?.intensity || 1);
+      this.cheerTimer = 5.0 * (p?.intensity || 1);
       this.triggerConfetti(kernel.state.tire.pos);
+    });
+    kernel.on('phase:takeoff', () => {
+      this.cheerTimer = Math.max(this.cheerTimer, 1.8);
     });
   },
 
@@ -67,11 +70,11 @@ export const vfxCameraPlugin = {
   },
 
   buildConfetti(kernel) {
-    const count = 120;
-    const geo = new THREE.PlaneGeometry(0.32, 0.18);
+    const count = 220;
+    const geo = new THREE.PlaneGeometry(0.38, 0.22);
     const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     this.confettiMesh = new THREE.InstancedMesh(geo, mat, count);
-    const colors = [0xe60033, 0xffd700, 0x00e5ff, 0xffffff];
+    const colors = [0xe60033, 0xffd700, 0x00e5ff, 0xffffff, 0x10b981];
     const c = new THREE.Color();
     for (let i = 0; i < count; i++) {
       this.confettiData.push({ life: 0, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0 });
@@ -83,13 +86,13 @@ export const vfxCameraPlugin = {
 
   triggerConfetti(origin) {
     for (const p of this.confettiData) {
-      p.life = 2.4 + Math.random() * 1.4;
-      p.x = origin.x + (Math.random() - 0.5) * 14;
-      p.y = origin.y + 4 + Math.random() * 6;
-      p.z = origin.z + (Math.random() - 0.5) * 14;
-      p.vx = (Math.random() - 0.5) * 6;
-      p.vy = 2 + Math.random() * 5;
-      p.vz = (Math.random() - 0.5) * 6;
+      p.life = 2.8 + Math.random() * 1.8;
+      p.x = origin.x + (Math.random() - 0.5) * 20;
+      p.y = origin.y + 4 + Math.random() * 8;
+      p.z = origin.z + (Math.random() - 0.5) * 20;
+      p.vx = (Math.random() - 0.5) * 8;
+      p.vy = 3 + Math.random() * 6;
+      p.vz = (Math.random() - 0.5) * 8;
       p.rx = Math.random() * 6;
       p.ry = Math.random() * 6;
     }
@@ -111,21 +114,23 @@ export const vfxCameraPlugin = {
   },
 
   buildCrowd(kernel) {
-    const count = 280;
-    const geo = new THREE.BoxGeometry(0.65, 1.5, 0.55);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.65 });
+    // 900人の大観衆を3段スタンドにぎっしり配置
+    const count = 900;
+    const geo = new THREE.BoxGeometry(0.68, 1.55, 0.58);
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
     this.crowdMesh = new THREE.InstancedMesh(geo, mat, count);
 
-    const palette = [0xe60033, 0x00a8ff, 0xfbbf24, 0x10b981, 0xffffff, 0x6366f1];
+    const palette = [0xe60033, 0x00a8ff, 0xfbbf24, 0x10b981, 0xffffff, 0x6366f1, 0xf43f5e];
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
 
     for (let i = 0; i < count; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const z = 76 + (i / count) * 158;
-      const x = side * (18.5 + Math.random() * 6.5);
-      const y = kernel.services.getTerrainHeight(x, z) + 1.5 + Math.random() * 0.6;
-      this.crowdBasePos.push({ x, y, z, phase: Math.random() * Math.PI * 2 });
+      const step = i % 3; // 0, 1, 2段目
+      const z = 74 + (i / count) * 176;
+      const x = side * (19.0 + step * 4.2 + (Math.random() - 0.5) * 2.2);
+      const y = kernel.services.getTerrainHeight(x, z) + 1.5 + step * 1.4;
+      this.crowdBasePos.push({ x, y, z, phase: z * 0.12 + Math.random() * 0.8 });
 
       dummy.position.set(x, y, z);
       dummy.updateMatrix();
@@ -143,10 +148,10 @@ export const vfxCameraPlugin = {
     kernel.scene.add(this.trailLine);
 
     this.bestFlag = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 4.5), new THREE.MeshStandardMaterial({ color: 0xffffff }));
-    pole.position.y = 2.25;
-    const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.0, 0.08), new THREE.MeshBasicMaterial({ color: 0xe60033 }));
-    cloth.position.set(0.9, 3.8, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 5.5), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+    pole.position.y = 2.75;
+    const cloth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.08), new THREE.MeshBasicMaterial({ color: 0xe60033 }));
+    cloth.position.set(1.1, 4.6, 0);
     this.bestFlag.add(pole, cloth);
     this.bestFlag.visible = false;
     kernel.scene.add(this.bestFlag);
@@ -209,18 +214,20 @@ export const vfxCameraPlugin = {
       posAttr.needsUpdate = true;
     }
 
+    // 観客の大ウェーブ＆カメラフラッシュ
     if (this.crowdMesh) {
       const dummy = new THREE.Object3D();
-      const t = performance.now() * 0.009;
-      const amp = this.cheerTimer > 0 ? 1.25 : 0.08;
+      const t = performance.now() * 0.01;
+      const inFlight = state.phase === 'FLIGHT';
+      const amp = this.cheerTimer > 0 ? 1.55 : inFlight ? 0.65 : 0.14;
       if (this.cheerTimer > 0) {
         this.cheerTimer = Math.max(0, this.cheerTimer - dt);
-        if (Math.random() < 0.35) {
+        if (Math.random() < 0.5) {
           const b = this.crowdBasePos[Math.floor(Math.random() * this.crowdBasePos.length)];
-          this.flashLight.position.set(b.x, b.y + 2, b.z);
-          this.flashLight.intensity = 18;
+          this.flashLight.position.set(b.x, b.y + 3, b.z);
+          this.flashLight.intensity = 28;
         } else {
-          this.flashLight.intensity *= 0.6;
+          this.flashLight.intensity *= 0.55;
         }
       } else {
         this.flashLight.intensity = 0;
@@ -242,7 +249,7 @@ export const vfxCameraPlugin = {
         const p = this.confettiData[i];
         if (p.life > 0) {
           p.life -= dt;
-          p.vy -= 4.2 * dt;
+          p.vy -= 4.0 * dt;
           p.x += p.vx * dt;
           p.y += p.vy * dt;
           p.z += p.vz * dt;
@@ -271,7 +278,7 @@ export const vfxCameraPlugin = {
 
     if (state.currentTrail.length > 1) {
       this.trailLine.geometry.setFromPoints(state.currentTrail);
-      this.trailLine.material.color.setHex(state.tire.isGliding ? 0xffd700 : 0x00e5ff);
+      this.trailLine.material.color.setHex(state.tire.gyroBuff >= 0.75 ? 0xffd700 : 0x00e5ff);
     }
 
     const cam = kernel.camera;
@@ -290,7 +297,7 @@ export const vfxCameraPlugin = {
       const sweep = Math.sin(Math.min(1.4, (state.tire.airTime || 0) * 0.45)) * 5.5;
       targetPos.set(tp.x + 8.5 + sweep, tp.y + 1.8, tp.z - 10.5);
       lookTarget.set(tp.x, tp.y - 1.2, tp.z + 12);
-      cam.fov = THREE.MathUtils.lerp(cam.fov, state.tire.isGliding ? 78 : 72, dt * 2.5);
+      cam.fov = THREE.MathUtils.lerp(cam.fov, 75, dt * 2.5);
     } else if (state.phase === 'LANDING') {
       targetPos.set(tp.x + 9.5, tp.y + 3.8, tp.z - 11.5);
       lookTarget.set(tp.x, tp.y - 0.5, tp.z + 6);
