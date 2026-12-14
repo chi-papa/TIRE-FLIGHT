@@ -93,7 +93,6 @@ export const vfxCameraPlugin = {
     }
   },
 
-  // 雨・雪の天候パーティクル（LineSegmentsで雨筋と雪片を切り替え）
   buildWeatherParticles(kernel) {
     const count = 450;
     const pos = new Float32Array(count * 6);
@@ -111,7 +110,6 @@ export const vfxCameraPlugin = {
     kernel.scene.add(this.weatherPoints);
   },
 
-  // 3D風のエフェクト（風向き・風速を可視化する流れる風リボン）
   buildWindRibbons(kernel) {
     const count = 110;
     const pos = new Float32Array(count * 6);
@@ -130,18 +128,13 @@ export const vfxCameraPlugin = {
     kernel.scene.add(this.windLines);
   },
 
-  // スピード集中線エフェクト
   buildSpeedLines(kernel) {
     const count = 75;
     const pos = new Float32Array(count * 6);
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const rad = 4.5 + Math.random() * 9;
-      this.speedData.push({
-        ox: Math.cos(ang) * rad,
-        oy: Math.sin(ang) * rad,
-        oz: Math.random() * 35,
-      });
+      this.speedData.push({ ox: Math.cos(ang) * rad, oy: Math.sin(ang) * rad, oz: Math.random() * 35 });
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -151,7 +144,7 @@ export const vfxCameraPlugin = {
   },
 
   buildCrowd(kernel) {
-    const count = 900;
+    const count = 960;
     const geo = new THREE.BoxGeometry(0.68, 1.55, 0.58);
     const mat = new THREE.MeshStandardMaterial({ roughness: 0.6 });
     this.crowdMesh = new THREE.InstancedMesh(geo, mat, count);
@@ -163,7 +156,7 @@ export const vfxCameraPlugin = {
     for (let i = 0; i < count; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const step = i % 3;
-      const z = 74 + (i / count) * 176;
+      const z = 74 + (i / count) * 210;
       const x = side * (19.0 + step * 4.2 + (Math.random() - 0.5) * 2.2);
       const y = kernel.services.getTerrainHeight(x, z) + 1.5 + step * 1.4;
       this.crowdBasePos.push({ x, y, z, phase: z * 0.12 + Math.random() * 0.8 });
@@ -210,7 +203,6 @@ export const vfxCameraPlugin = {
     const stage = kernel.services.getCurrentStage();
     const isRain = stage.weather === 'rain';
 
-    // 1. 接地影
     if (this.contactShadow) {
       const groundY = kernel.services.getTerrainHeight(tp.x, tp.z);
       const normal = kernel.services.getTerrainNormal(tp.x, tp.z);
@@ -223,7 +215,6 @@ export const vfxCameraPlugin = {
       this.contactShadow.material.opacity = Math.max(0.06, 0.58 - heightAbove * 0.03);
     }
 
-    // 2. 雪煙／水しぶきパーティクル
     if (this.sprayPoints) {
       this.sprayPoints.material.color.setHex(isRain ? 0xcbd5e1 : 0xffffff);
       const posAttr = this.sprayPoints.geometry.attributes.position;
@@ -251,7 +242,6 @@ export const vfxCameraPlugin = {
       posAttr.needsUpdate = true;
     }
 
-    // 3. 雨・雪パーティクル更新
     if (this.weatherPoints) {
       const posAttr = this.weatherPoints.geometry.attributes.position;
       const fallSpeed = isRain ? 36.0 : 4.5;
@@ -263,7 +253,7 @@ export const vfxCameraPlugin = {
         let x = posAttr.getX(i) + wx * dt;
         let y = posAttr.getY(i) - fallSpeed * dt;
         let z = posAttr.getZ(i);
-        if (y < -45) {
+        if (y < -55) {
           y = 75;
           x = tp.x + (Math.random() - 0.5) * 140;
           z = tp.z + (Math.random() - 0.5) * 220;
@@ -274,7 +264,6 @@ export const vfxCameraPlugin = {
       posAttr.needsUpdate = true;
     }
 
-    // 4. 風のエフェクト（風向き・強さに応じて空間を流れる風の線）
     if (this.windLines) {
       const posAttr = this.windLines.geometry.attributes.position;
       const vx = Math.sin(state.wind.dir) * state.wind.speed * 5.2;
@@ -297,7 +286,6 @@ export const vfxCameraPlugin = {
       posAttr.needsUpdate = true;
     }
 
-    // 5. スピードライン演出（高速時にカメラ周辺を駆け抜ける）
     if (this.speedLines) {
       const speedRatio = Math.max(0, (state.tire.speedKmh - 65) / 85);
       this.speedLines.material.opacity = Math.min(0.65, speedRatio * 0.6);
@@ -317,7 +305,6 @@ export const vfxCameraPlugin = {
       }
     }
 
-    // 6. 観客の大ウェーブ＆カメラフラッシュ
     if (this.crowdMesh) {
       const dummy = new THREE.Object3D();
       const t = performance.now() * 0.01;
@@ -346,7 +333,6 @@ export const vfxCameraPlugin = {
       this.crowdMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 7. 紙吹雪
     if (this.confettiMesh) {
       const dummy = new THREE.Object3D();
       for (let i = 0; i < this.confettiData.length; i++) {
@@ -367,26 +353,25 @@ export const vfxCameraPlugin = {
       this.confettiMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 8. 軌道トレイル
     if (state.currentTrail.length > 1) {
       this.trailLine.geometry.setFromPoints(state.currentTrail);
       this.trailLine.material.color.setHex(state.tire.gyroBuff >= 0.75 ? 0xffd700 : 0x00e5ff);
     }
 
-    // 9. カメラ制御（斜めコースにも対応）
+    // ダイナミックカメラ（SETUP時にタイヤ・急斜面・バフゾーン・狙いライン全体を一望できる構図）
     const cam = kernel.camera;
     const targetPos = new THREE.Vector3();
     const lookTarget = new THREE.Vector3();
     const takeoffX = kernel.services.getTrackCenterX(60);
 
     if (state.phase === 'SETUP' || state.phase === 'GAUGE') {
-      targetPos.set(tp.x + 2.4, tp.y + 2.2, tp.z - 4.8);
-      lookTarget.set(takeoffX * 0.45, tp.y - 3.0, tp.z + 20);
-      cam.fov = THREE.MathUtils.lerp(cam.fov, 60, dt * 4);
+      targetPos.set(tp.x + 1.1, tp.y + 4.4, tp.z - 7.4);
+      lookTarget.set(takeoffX * 0.48, tp.y - 14.5, tp.z + 26);
+      cam.fov = THREE.MathUtils.lerp(cam.fov, 64, dt * 4);
     } else if (state.phase === 'APPROACH') {
-      targetPos.set(tp.x + 2.2, tp.y + 2.1, tp.z - 5.8);
-      lookTarget.set(tp.x + (takeoffX - tp.x) * 0.4, tp.y - 2.6, tp.z + 16);
-      cam.fov = THREE.MathUtils.lerp(cam.fov, 68, dt * 3);
+      targetPos.set(tp.x + 1.2, tp.y + 3.0, tp.z - 6.8);
+      lookTarget.set(tp.x + (takeoffX - tp.x) * 0.5, tp.y - 6.5, tp.z + 20);
+      cam.fov = THREE.MathUtils.lerp(cam.fov, 70, dt * 3);
     } else if (state.phase === 'FLIGHT') {
       const sweep = Math.sin(Math.min(1.4, (state.tire.airTime || 0) * 0.45)) * 5.5;
       targetPos.set(tp.x + 8.5 + sweep, tp.y + 1.8, tp.z - 10.5);
