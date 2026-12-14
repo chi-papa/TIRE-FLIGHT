@@ -44,7 +44,6 @@ export const physicsGyroPlugin = {
     const stage = kernel.services.getCurrentStage();
     const t = state.tire;
 
-    // 発射前（SETUP / GAUGE）はスタート角度に応じてタイヤの向きを更新
     if (state.phase === 'SETUP' || state.phase === 'GAUGE') {
       t.yaw = t.aimAngle;
       this.syncMesh(state, kernel);
@@ -59,25 +58,21 @@ export const physicsGyroPlugin = {
       const normal = kernel.services.getTerrainNormal(t.pos.x, t.pos.z);
       const slopeTan = new THREE.Vector3(0, -normal.z, normal.y).normalize();
 
-      // スタート角度（aimAngle）に沿って前方＋横方向へ加速
       const accel = 24.0 * Math.abs(slopeTan.y) * (0.95 + state.gaugePower * 0.48);
       t.vel.z += slopeTan.z * accel * dt;
       t.vel.y += slopeTan.y * accel * dt;
       t.vel.x += Math.sin(t.aimAngle) * accel * 0.85 * dt;
-
       t.vel.multiplyScalar(1 - stage.friction * (1.2 - effectiveGrip * 0.2) * dt);
 
       const speedRatio = Math.min(1.5, t.vel.length() / 28);
       this.wobblePhase += dt * (4.2 + speedRatio * 5.0);
 
-      // 横風＋路面うねり＋ハイパワーブレ（雨天時はスリックが滑りやすい）
       const rainSlip = isRain ? (1.4 - cfg.wetGrip * 0.35) : 1.0;
       const crossWind = Math.sin(state.wind.dir) * state.wind.speed * 0.9 * cfg.windSens * massWindFactor;
       const roadBump = (Math.sin(this.wobblePhase) + Math.sin(this.wobblePhase * 2.3) * 0.5) * 3.4 * speedRatio * rainSlip;
       const overTorque = Math.max(0, state.gaugePower - 0.65) * 3.0;
       const torqueKick = Math.cos(this.wobblePhase * 3.1) * overTorque * 6.0 * cfg.torqueWobble * speedRatio;
 
-      // ジャンプ前（助走）の左右微調整
       const steerInput = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
       const steerForce = steerInput * 13.0 * cfg.steerResp * (0.55 + effectiveGrip * 0.45);
 
@@ -86,7 +81,6 @@ export const physicsGyroPlugin = {
 
       t.pos.addScaledVector(t.vel, dt);
 
-      // コース中心（斜め対応）からのズレと、可変バフ幅（buffHalfWidth）による判定
       const centerX = kernel.services.getTrackCenterX(t.pos.z);
       t.pos.x = THREE.MathUtils.clamp(t.pos.x, centerX - 4.4, centerX + 4.4);
       t.pos.y = kernel.services.getTerrainHeight(t.pos.x, t.pos.z) + cfg.radius;
@@ -94,7 +88,6 @@ export const physicsGyroPlugin = {
       const offsetFromCenter = Math.abs(t.pos.x - centerX);
       t.onCenterLine = offsetFromCenter <= cfg.buffHalfWidth;
       if (t.onCenterLine) {
-        // 中央に近いほどチャージ効率アップ
         const precision = 1 - (offsetFromCenter / cfg.buffHalfWidth) * 0.35;
         t.centerCharge = Math.min(1.0, t.centerCharge + dt * 0.56 * precision);
       } else {
@@ -109,7 +102,6 @@ export const physicsGyroPlugin = {
       if (t.pos.z >= PHYS.TAKEOFF_Z) {
         state.phase = 'FLIGHT';
         t.grounded = false;
-        // 選んだタイヤ・設定固有の buffPower を掛け合わせたジャイロバフ確定
         t.gyroBuff = t.centerCharge * cfg.buffPower;
         t.spinSpeed *= 1 + t.gyroBuff * 0.65;
         t.vel.z *= 1 + t.gyroBuff * 0.14;
@@ -118,7 +110,6 @@ export const physicsGyroPlugin = {
         kernel.emit('phase:takeoff', { speed: t.vel.length(), gyroBuff: t.gyroBuff });
       }
     } else if (state.phase === 'FLIGHT') {
-      // 空中は操作不可：ジャイロ効果と風・物理法則のみ
       t.airTime += dt;
       const gyroFactor = Math.min(1.0, (cfg.inertia * t.spinSpeed) / 300);
 
@@ -209,18 +200,21 @@ export const physicsGyroPlugin = {
           t.roll = THREE.MathUtils.lerp(t.roll, targetRoll, Math.min(1, dt * 8));
         }
 
+        // 下り坂では加速、アウトランの上り坂（slopeTan.y > 0）では重力で自然にブレーキがかかる
+        const slopeAccel = -PHYS.GRAVITY * slopeTan.y * (t.toppled ? 0.25 : 0.72);
         const rollResistance = t.toppled
           ? 2.8 + stage.friction * 18
-          : (cfg.rollRes * stage.rollResMod * 16) + stage.friction * 5;
+          : (cfg.rollRes * stage.rollResMod * 18) + stage.friction * 6;
 
-        t.vel.addScaledVector(slopeTan, PHYS.GRAVITY * Math.abs(slopeTan.y) * (t.toppled ? 0.15 : 0.45) * dt);
+        t.vel.addScaledVector(slopeTan, slopeAccel * dt);
         t.vel.multiplyScalar(Math.max(0, 1 - rollResistance * dt));
         t.pos.addScaledVector(t.vel, dt);
         t.pos.y = groundY;
-        t.spinSpeed = t.toppled ? t.spinSpeed * (1 - 4 * dt) : t.vel.length() / cfg.radius;
+        t.spinSpeed = t.toppled ? t.spinSpeed * (1 - 4 * dt) : Math.max(0, t.vel.z) / cfg.radius;
       }
 
-      if ((t.grounded && t.vel.length() < 0.65) || t.pos.z > 540) {
+      // 前進速度が尽きて自然に停止した地点（上り坂の最高到達点含む）で計測完了
+      if ((t.grounded && (t.vel.z < 0.75 || t.vel.length() < 0.75)) || t.pos.z > 820) {
         t.vel.set(0, 0, 0);
         t.spinSpeed = 0;
         state.phase = 'RESULT';
