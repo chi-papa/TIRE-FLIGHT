@@ -7,7 +7,6 @@ const PHYS = {
   MAGNUS_COEFF: 0.0068,
   WIND_BASE_FORCE: 8.5,
   TAKEOFF_Z: 60,
-  CENTER_LINE_HALF_WIDTH: 0.62,
 };
 
 export const physicsGyroPlugin = {
@@ -16,12 +15,14 @@ export const physicsGyroPlugin = {
 
   onReset(state, kernel) {
     const cfg = kernel.services.getCurrentTireConfig();
-    const y0 = kernel.services.getTerrainHeight(0, 2) + cfg.radius;
-    state.tire.pos.set(0, y0, 2);
+    const startZ = 2;
+    const startX = kernel.services.getTrackCenterX(startZ);
+    const y0 = kernel.services.getTerrainHeight(startX, startZ) + cfg.radius;
+    state.tire.pos.set(startX, y0, startZ);
     state.tire.vel.set(0, 0, 0);
     state.tire.pitch = 0;
     state.tire.roll = 0;
-    state.tire.yaw = 0;
+    state.tire.yaw = state.tire.aimAngle;
     state.tire.spinAngle = 0;
     state.tire.spinSpeed = 0;
     state.tire.rpm = 0;
@@ -43,59 +44,84 @@ export const physicsGyroPlugin = {
     const stage = kernel.services.getCurrentStage();
     const t = state.tire;
 
+    // 発射前（SETUP / GAUGE）はスタート角度に応じてタイヤの向きを更新
+    if (state.phase === 'SETUP' || state.phase === 'GAUGE') {
+      t.yaw = t.aimAngle;
+      this.syncMesh(state, kernel);
+      return;
+    }
+
     const massWindFactor = 18.0 / cfg.totalMass;
+    const isRain = stage.weather === 'rain';
+    const effectiveGrip = isRain ? cfg.grip * cfg.wetGrip : cfg.grip;
 
     if (state.phase === 'APPROACH') {
-      // ジャンプ前（助走）のみプレイヤーが操作可能
       const normal = kernel.services.getTerrainNormal(t.pos.x, t.pos.z);
       const slopeTan = new THREE.Vector3(0, -normal.z, normal.y).normalize();
+
+      // スタート角度（aimAngle）に沿って前方＋横方向へ加速
       const accel = 24.0 * Math.abs(slopeTan.y) * (0.95 + state.gaugePower * 0.48);
-      t.vel.addScaledVector(slopeTan, accel * dt);
-      t.vel.multiplyScalar(1 - stage.friction * (1.2 - cfg.grip * 0.2) * dt);
+      t.vel.z += slopeTan.z * accel * dt;
+      t.vel.y += slopeTan.y * accel * dt;
+      t.vel.x += Math.sin(t.aimAngle) * accel * 0.85 * dt;
+
+      t.vel.multiplyScalar(1 - stage.friction * (1.2 - effectiveGrip * 0.2) * dt);
 
       const speedRatio = Math.min(1.5, t.vel.length() / 28);
       this.wobblePhase += dt * (4.2 + speedRatio * 5.0);
 
+      // 横風＋路面うねり＋ハイパワーブレ（雨天時はスリックが滑りやすい）
+      const rainSlip = isRain ? (1.4 - cfg.wetGrip * 0.35) : 1.0;
       const crossWind = Math.sin(state.wind.dir) * state.wind.speed * 0.9 * cfg.windSens * massWindFactor;
-      const roadBump = (Math.sin(this.wobblePhase) + Math.sin(this.wobblePhase * 2.3) * 0.5) * 3.8 * speedRatio;
-      const overTorque = Math.max(0, state.gaugePower - 0.65) * 3.2;
-      const torqueKick = Math.cos(this.wobblePhase * 3.1) * overTorque * 6.5 * cfg.torqueWobble * speedRatio;
+      const roadBump = (Math.sin(this.wobblePhase) + Math.sin(this.wobblePhase * 2.3) * 0.5) * 3.4 * speedRatio * rainSlip;
+      const overTorque = Math.max(0, state.gaugePower - 0.65) * 3.0;
+      const torqueKick = Math.cos(this.wobblePhase * 3.1) * overTorque * 6.0 * cfg.torqueWobble * speedRatio;
 
+      // ジャンプ前（助走）の左右微調整
       const steerInput = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
-      const steerForce = steerInput * 13.5 * cfg.steerResp * (0.6 + cfg.grip * 0.4);
+      const steerForce = steerInput * 13.0 * cfg.steerResp * (0.55 + effectiveGrip * 0.45);
 
       t.vel.x += (crossWind + roadBump + torqueKick + steerForce) * dt;
-      t.vel.x *= 1 - 2.6 * dt;
+      t.vel.x *= 1 - 2.3 * dt;
 
       t.pos.addScaledVector(t.vel, dt);
-      t.pos.x = THREE.MathUtils.clamp(t.pos.x, -4.2, 4.2);
+
+      // コース中心（斜め対応）からのズレと、可変バフ幅（buffHalfWidth）による判定
+      const centerX = kernel.services.getTrackCenterX(t.pos.z);
+      t.pos.x = THREE.MathUtils.clamp(t.pos.x, centerX - 4.4, centerX + 4.4);
       t.pos.y = kernel.services.getTerrainHeight(t.pos.x, t.pos.z) + cfg.radius;
 
-      t.onCenterLine = Math.abs(t.pos.x) <= PHYS.CENTER_LINE_HALF_WIDTH;
-      t.centerCharge = t.onCenterLine
-        ? Math.min(1.0, t.centerCharge + dt * 0.52)
-        : Math.max(0.0, t.centerCharge - dt * 0.45);
+      const offsetFromCenter = Math.abs(t.pos.x - centerX);
+      t.onCenterLine = offsetFromCenter <= cfg.buffHalfWidth;
+      if (t.onCenterLine) {
+        // 中央に近いほどチャージ効率アップ
+        const precision = 1 - (offsetFromCenter / cfg.buffHalfWidth) * 0.35;
+        t.centerCharge = Math.min(1.0, t.centerCharge + dt * 0.56 * precision);
+      } else {
+        t.centerCharge = Math.max(0.0, t.centerCharge - dt * 0.45);
+      }
 
-      t.roll = THREE.MathUtils.lerp(t.roll, THREE.MathUtils.clamp(-t.vel.x * 0.06, -0.45, 0.45), dt * 8);
-      t.spinSpeed = (t.vel.length() / cfg.radius) * (1 + t.centerCharge * 0.35);
+      t.yaw = THREE.MathUtils.lerp(t.yaw, Math.atan2(t.vel.x, Math.max(1, t.vel.z)), dt * 6);
+      t.roll = THREE.MathUtils.lerp(t.roll, THREE.MathUtils.clamp(-t.vel.x * 0.05, -0.42, 0.42), dt * 8);
+      t.spinSpeed = (t.vel.length() / cfg.radius) * (1 + t.centerCharge * 0.35 * cfg.buffPower);
       t.pitch = Math.atan2(slopeTan.y, slopeTan.z);
 
       if (t.pos.z >= PHYS.TAKEOFF_Z) {
         state.phase = 'FLIGHT';
         t.grounded = false;
-        t.gyroBuff = t.centerCharge;
+        // 選んだタイヤ・設定固有の buffPower を掛け合わせたジャイロバフ確定
+        t.gyroBuff = t.centerCharge * cfg.buffPower;
         t.spinSpeed *= 1 + t.gyroBuff * 0.65;
         t.vel.z *= 1 + t.gyroBuff * 0.14;
         t.vel.y = Math.max(t.vel.y, 7.5) + state.gaugePower * 8.5 + t.gyroBuff * 4.5;
-        t.vel.x *= 0.3;
+        t.vel.x *= 0.45;
         kernel.emit('phase:takeoff', { speed: t.vel.length(), gyroBuff: t.gyroBuff });
       }
     } else if (state.phase === 'FLIGHT') {
-      // 空中は操作不可：ジャイロ効果と風・物理法則のみで見守る
+      // 空中は操作不可：ジャイロ効果と風・物理法則のみ
       t.airTime += dt;
       const gyroFactor = Math.min(1.0, (cfg.inertia * t.spinSpeed) / 300);
 
-      // ジャイロ歳差運動＆回転低下時の不安定ブレ
       t.yaw -= t.roll * gyroFactor * PHYS.GYRO_PRECESSION * dt;
       if (gyroFactor < 0.55) {
         t.roll += (Math.random() - 0.5) * (0.6 - gyroFactor) * dt * 2.4;
