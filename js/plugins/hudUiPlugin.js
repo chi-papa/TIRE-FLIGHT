@@ -11,6 +11,7 @@ export const hudUiPlugin = {
 
     kernel.on('game:reset', () => this.syncPhaseUI(kernel));
     kernel.on('run:scored', (res) => this.showResult(kernel, res));
+    kernel.on('stage:changed', () => this.updateWeatherIcon(kernel));
   },
 
   renderShell(kernel) {
@@ -60,13 +61,31 @@ export const hudUiPlugin = {
         </div>
       </div>
 
-      <!-- Setup Panel (Icons Only) -->
+      <!-- Mobile Approach Steer Pads (Visible during APPROACH) -->
+      <div class="steer-pads hidden" id="panel-steer">
+        <button class="steer-pad-btn" id="btn-steer-left">${ICONS.arrow_left}</button>
+        <button class="steer-pad-btn" id="btn-steer-right">${ICONS.arrow_right}</button>
+      </div>
+
+      <!-- Setup Panel (Icons + Aim Angle + Buff Zone %) -->
       <div class="setup-panel interactive" id="panel-setup">
         <div class="setup-row">
           <div class="broadcast-card selector-group" id="sel-stages"></div>
           <div class="broadcast-card selector-group" id="sel-tires"></div>
           <div class="broadcast-card selector-group" id="sel-treads"></div>
         </div>
+
+        <div class="broadcast-card aim-bar">
+          ${ICONS.aim_angle}
+          <button class="icon-btn" id="btn-aim-left" style="width:40px;height:40px">${ICONS.arrow_left}</button>
+          <span class="aim-readout" id="aim-angle-val">0°</span>
+          <button class="icon-btn" id="btn-aim-right" style="width:40px;height:40px">${ICONS.arrow_right}</button>
+          <div class="buff-pct-badge">
+            ${ICONS.gyro}
+            <span id="buff-width-val">16%</span>
+          </div>
+        </div>
+
         <button class="start-btn" id="btn-start">${ICONS.play}</button>
       </div>
 
@@ -83,10 +102,42 @@ export const hudUiPlugin = {
     `;
 
     this.renderSelectors(kernel);
+    this.updateWeatherIcon(kernel);
 
-    document.getElementById('btn-start').addEventListener('click', () => {
-      this.startGauge(kernel);
-    });
+    document.getElementById('btn-start').addEventListener('click', () => this.startGauge(kernel));
+    document.getElementById('btn-aim-left').addEventListener('click', () => this.adjustAim(kernel, 1));
+    document.getElementById('btn-aim-right').addEventListener('click', () => this.adjustAim(kernel, -1));
+
+    // スマホ用助走ステアボタン
+    const bindHold = (id, key) => {
+      const el = document.getElementById(id);
+      el.addEventListener('pointerdown', (e) => { e.preventDefault(); kernel.state.input[key] = true; });
+      el.addEventListener('pointerup', () => { kernel.state.input[key] = false; });
+      el.addEventListener('pointerleave', () => { kernel.state.input[key] = false; });
+    };
+    bindHold('btn-steer-left', 'left');
+    bindHold('btn-steer-right', 'right');
+  },
+
+  adjustAim(kernel, dir) {
+    if (kernel.state.phase !== 'SETUP') return;
+    const step = (2 * Math.PI) / 180; // 2度刻み
+    const maxAngle = (24 * Math.PI) / 180; // ±24度
+    kernel.state.tire.aimAngle = Math.max(-maxAngle, Math.min(maxAngle, kernel.state.tire.aimAngle + dir * step));
+    this.updateAimUI(kernel);
+  },
+
+  updateAimUI(kernel) {
+    const deg = Math.round((-kernel.state.tire.aimAngle * 180) / Math.PI);
+    document.getElementById('aim-angle-val').textContent = `${deg > 0 ? '+' : ''}${deg}°`;
+    const cfg = kernel.services.getCurrentTireConfig();
+    document.getElementById('buff-width-val').textContent = `${cfg.buffWidthPct}%`;
+  },
+
+  updateWeatherIcon(kernel) {
+    const stage = kernel.services.getCurrentStage();
+    const iconKey = stage.weather === 'rain' ? 'weather_rain' : stage.weather === 'snow' ? 'weather_snow' : 'weather_clear';
+    document.getElementById('hud-weather-icon').innerHTML = ICONS[iconKey];
   },
 
   renderSelectors(kernel) {
@@ -134,6 +185,7 @@ export const hudUiPlugin = {
         kernel.state.tireId = btn.dataset.tire;
         kernel.emit('tire:changed', kernel.state.tireId);
         this.renderSelectors(kernel);
+        this.updateAimUI(kernel);
       })
     );
 
@@ -142,8 +194,11 @@ export const hudUiPlugin = {
         kernel.state.treadId = btn.dataset.tread;
         kernel.emit('tread:changed', kernel.state.treadId);
         this.renderSelectors(kernel);
+        this.updateAimUI(kernel);
       })
     );
+
+    this.updateAimUI(kernel);
   },
 
   startGauge(kernel) {
@@ -181,17 +236,19 @@ export const hudUiPlugin = {
         else if (kernel.state.phase === 'GAUGE') this.lockGauge(kernel);
         else if (kernel.state.phase === 'RESULT') kernel.reset();
       }
-      if (e.code === 'ArrowLeft' || e.code === 'KeyA') kernel.state.input.left = true;
-      if (e.code === 'ArrowRight' || e.code === 'KeyD') kernel.state.input.right = true;
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') kernel.state.input.up = true;
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') kernel.state.input.down = true;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        if (kernel.state.phase === 'SETUP') this.adjustAim(kernel, 1);
+        else kernel.state.input.left = true;
+      }
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        if (kernel.state.phase === 'SETUP') this.adjustAim(kernel, -1);
+        else kernel.state.input.right = true;
+      }
     });
 
     window.addEventListener('keyup', (e) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') kernel.state.input.left = false;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') kernel.state.input.right = false;
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') kernel.state.input.up = false;
-      if (e.code === 'ArrowDown' || e.code === 'KeyS') kernel.state.input.down = false;
     });
 
     document.getElementById('panel-gauge').addEventListener('pointerdown', () => this.lockGauge(kernel));
@@ -201,7 +258,9 @@ export const hudUiPlugin = {
     const p = kernel.state.phase;
     document.getElementById('panel-setup').classList.toggle('hidden', p !== 'SETUP');
     document.getElementById('panel-gauge').classList.toggle('hidden', p !== 'GAUGE');
+    document.getElementById('panel-steer').classList.toggle('hidden', p !== 'APPROACH');
     document.getElementById('panel-result').classList.toggle('hidden', p !== 'RESULT');
+    if (p === 'SETUP') this.updateAimUI(kernel);
   },
 
   showResult(kernel, res) {
