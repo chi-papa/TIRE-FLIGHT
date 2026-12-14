@@ -47,7 +47,6 @@ export const tireRegistryPlugin = {
   tireGroup: null,
 
   init(kernel) {
-    // 6種類のタイヤ（横風感度・オーバートルクブレ・修正しやすさを差別化）
     kernel.registries.tires = [
       { id: 'standard', icon: 'tire_standard', radius: 0.65, width: 0.42, mass: 18, inertia: 7.5, restitution: 0.35, baseDrag: 0.018, liftBonus: 1.0, windSens: 1.0, torqueWobble: 1.0, steerResp: 1.0, baseGaugeSpeed: 1.35, baseSweetSpot: 0.18, rimColor: 0xe2e8f0, style: 'spoke' },
       { id: 'racer', icon: 'tire_racer', radius: 0.62, width: 0.28, mass: 12, inertia: 5.2, restitution: 0.28, baseDrag: 0.012, liftBonus: 1.15, windSens: 1.25, torqueWobble: 1.35, steerResp: 1.2, baseGaugeSpeed: 1.8, baseSweetSpot: 0.12, rimColor: 0xe60033, style: 'spoke' },
@@ -110,7 +109,6 @@ export const tireRegistryPlugin = {
     const rimMat = new THREE.MeshStandardMaterial({ color: cfg.rimColor, metalness: 0.72, roughness: 0.22 });
 
     if (cfg.style === 'dish') {
-      // エアロ：フラット円盤ディッシュホイール
       const dishGeo = new THREE.CylinderGeometry(cfg.radius * 0.78, cfg.radius * 0.78, cfg.width + 0.03, 24);
       dishGeo.rotateZ(Math.PI / 2);
       this.tireGroup.add(new THREE.Mesh(dishGeo, rimMat));
@@ -127,7 +125,6 @@ export const tireRegistryPlugin = {
         this.tireGroup.add(spoke);
       }
 
-      // フライホイール：外周にゴールドの金属ウェイトを配置
       if (cfg.style === 'weighted') {
         for (let i = 0; i < 6; i++) {
           const ang = (i * Math.PI * 2) / 6;
