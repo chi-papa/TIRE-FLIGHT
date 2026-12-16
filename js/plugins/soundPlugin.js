@@ -13,7 +13,6 @@ export const soundPlugin = {
   bgmRequested: false,
 
   init(kernel) {
-    // リポジトリ直下の bgm.mp3 / Bgm.mp3 を自動判別してループBGMとして準備
     this.bgmIndex = 0;
     this.bgm = new Audio(BGM_CANDIDATES[this.bgmIndex]);
     this.bgm.loop = true;
@@ -75,6 +74,11 @@ export const soundPlugin = {
     kernel.on('run:scored', (res) => this.playResultJingle(res?.rank ?? 8));
   },
 
+  safeTarget(param, value, time, timeConstant) {
+    if (!param || !Number.isFinite(value) || !Number.isFinite(time)) return;
+    param.setTargetAtTime(value, time, timeConstant);
+  },
+
   fadeBgmTo(targetVol, durationSec) {
     if (!this.bgm) return;
     const startVol = this.bgm.volume;
@@ -133,25 +137,28 @@ export const soundPlugin = {
   onReset() {
     if (!this.ctx || !this.loopsStarted) return;
     const now = this.ctx.currentTime;
-    this.nodes.snowGain.gain.setTargetAtTime(0, now, 0.1);
-    this.nodes.windGain.gain.setTargetAtTime(0, now, 0.1);
+    this.safeTarget(this.nodes.snowGain.gain, 0, now, 0.1);
+    this.safeTarget(this.nodes.windGain.gain, 0, now, 0.1);
   },
 
   update(dt, state) {
     if (!this.ctx || !this.loopsStarted || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const { phase, tire, wind } = state;
-    const speedRatio = Math.min(1, tire.speedKmh / 140);
 
-    const onSnow = (phase === 'APPROACH' || phase === 'LANDING') && tire.grounded && tire.speedKmh > 6;
+    const safeSpeed = Number.isFinite(tire.speedKmh) ? Math.max(0, tire.speedKmh) : 0;
+    const safeWind = Number.isFinite(wind.speed) ? Math.max(0, wind.speed) : 0;
+    const speedRatio = Math.min(1, safeSpeed / 140);
+
+    const onSnow = (phase === 'APPROACH' || phase === 'LANDING') && tire.grounded && safeSpeed > 6;
     const targetSnowGain = onSnow ? speedRatio * 0.16 : 0;
-    this.nodes.snowFilter.frequency.setTargetAtTime(900 + speedRatio * 1400, now, 0.06);
-    this.nodes.snowGain.gain.setTargetAtTime(targetSnowGain, now, 0.06);
+    this.safeTarget(this.nodes.snowFilter.frequency, 900 + speedRatio * 1400, now, 0.06);
+    this.safeTarget(this.nodes.snowGain.gain, targetSnowGain, now, 0.06);
 
     const inAir = phase === 'FLIGHT';
-    const targetWindGain = inAir ? 0.05 + speedRatio * 0.18 + Math.min(0.08, wind.speed * 0.012) : 0;
-    this.nodes.windFilter.frequency.setTargetAtTime(320 + speedRatio * 680, now, 0.08);
-    this.nodes.windGain.gain.setTargetAtTime(targetWindGain, now, 0.08);
+    const targetWindGain = inAir ? 0.05 + speedRatio * 0.18 + Math.min(0.08, safeWind * 0.012) : 0;
+    this.safeTarget(this.nodes.windFilter.frequency, 320 + speedRatio * 680, now, 0.08);
+    this.safeTarget(this.nodes.windGain.gain, targetWindGain, now, 0.08);
   },
 
   playClick(freq = 600) {
@@ -171,8 +178,9 @@ export const soundPlugin = {
 
   playGaugeLock(power) {
     if (!this.ctx) return;
+    const safePow = Number.isFinite(power) ? power : 0.7;
     const now = this.ctx.currentTime;
-    const base = 440 + power * 340;
+    const base = 440 + safePow * 340;
     [base, base * 1.25].forEach((f, i) => {
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
@@ -232,6 +240,7 @@ export const soundPlugin = {
 
   playCrowdCheer(intensity = 1.0) {
     if (!this.ctx) return;
+    const safeInt = Number.isFinite(intensity) ? Math.min(1.5, Math.max(0.1, intensity)) : 1.0;
     const now = this.ctx.currentTime;
     const dur = 2.4;
     const src = this.ctx.createBufferSource();
@@ -247,7 +256,7 @@ export const soundPlugin = {
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(0.24 * intensity, now + 0.35);
+    g.gain.linearRampToValueAtTime(0.24 * safeInt, now + 0.35);
     g.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     src.connect(filt).connect(g).connect(this.masterGain);
