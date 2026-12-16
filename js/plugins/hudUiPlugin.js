@@ -3,6 +3,7 @@ import { ICONS, FLAGS } from '../icons.js';
 export const hudUiPlugin = {
   name: 'hudUiPlugin',
   gaugeDir: 1,
+  hypeTimer: null,
 
   init(kernel) {
     this.root = document.getElementById('ui-root');
@@ -12,6 +13,7 @@ export const hudUiPlugin = {
     kernel.on('game:reset', () => this.syncPhaseUI(kernel));
     kernel.on('run:scored', (res) => this.showResult(kernel, res));
     kernel.on('stage:changed', () => this.updateWeatherIcon(kernel));
+    kernel.on('hype:banner', (p) => this.showHypeBanner(p?.text || ''));
   },
 
   renderShell(kernel) {
@@ -42,6 +44,9 @@ export const hudUiPlugin = {
         </div>
       </div>
 
+      <!-- Live Hype Toast Banner -->
+      <div class="hype-banner" id="hud-hype-banner"><span id="hud-hype-text"></span></div>
+
       <!-- Bottom Flight Instruments -->
       <div class="hud-bottom">
         <div class="broadcast-card gyro-instrument">
@@ -61,14 +66,42 @@ export const hudUiPlugin = {
         </div>
       </div>
 
-      <!-- Mobile Approach Steer Pads (Visible during APPROACH) -->
+      <!-- Mobile Approach Steer Pads -->
       <div class="steer-pads hidden" id="panel-steer">
         <button class="steer-pad-btn" id="btn-steer-left">${ICONS.arrow_left}</button>
         <button class="steer-pad-btn" id="btn-steer-right">${ICONS.arrow_right}</button>
       </div>
 
-      <!-- Setup Panel (Icons + Aim Angle + Buff Zone %) -->
+      <!-- Setup Panel (Spec Card + Selectors + Aim Angle) -->
       <div class="setup-panel interactive" id="panel-setup">
+        <div class="broadcast-card tire-spec-card" id="tire-spec-card">
+          <div class="spec-head">
+            <div class="spec-title-wrap">
+              <span class="spec-name" id="spec-tire-name">STANDARD</span>
+              <span class="spec-tag" id="spec-tire-tag">万能バランス型</span>
+            </div>
+            <span class="spec-tread-pill" id="spec-tread-pill">V-TREAD • 雨天排水◎</span>
+          </div>
+          <div class="spec-bars">
+            <div class="spec-bar-item">
+              <div class="spec-bar-label"><span>SPD</span><span id="spec-val-speed">64</span></div>
+              <div class="spec-bar-track"><div class="spec-bar-fill" id="spec-bar-speed" style="width:64%"></div></div>
+            </div>
+            <div class="spec-bar-item">
+              <div class="spec-bar-label"><span>LIFT</span><span id="spec-val-lift">60</span></div>
+              <div class="spec-bar-track"><div class="spec-bar-fill" id="spec-bar-lift" style="width:60%"></div></div>
+            </div>
+            <div class="spec-bar-item">
+              <div class="spec-bar-label"><span>GYRO</span><span id="spec-val-gyro">60</span></div>
+              <div class="spec-bar-track"><div class="spec-bar-fill" id="spec-bar-gyro" style="width:60%"></div></div>
+            </div>
+            <div class="spec-bar-item">
+              <div class="spec-bar-label"><span>BOUNCE</span><span id="spec-val-bounce">60</span></div>
+              <div class="spec-bar-track"><div class="spec-bar-fill" id="spec-bar-bounce" style="width:60%"></div></div>
+            </div>
+          </div>
+        </div>
+
         <div class="setup-row">
           <div class="broadcast-card selector-group" id="sel-stages"></div>
           <div class="broadcast-card selector-group" id="sel-tires"></div>
@@ -77,12 +110,12 @@ export const hudUiPlugin = {
 
         <div class="broadcast-card aim-bar">
           ${ICONS.aim_angle}
-          <button class="icon-btn" id="btn-aim-left" style="width:40px;height:40px">${ICONS.arrow_left}</button>
+          <button class="icon-btn" id="btn-aim-left" style="width:36px;height:36px">${ICONS.arrow_left}</button>
           <span class="aim-readout" id="aim-angle-val">0°</span>
-          <button class="icon-btn" id="btn-aim-right" style="width:40px;height:40px">${ICONS.arrow_right}</button>
+          <button class="icon-btn" id="btn-aim-right" style="width:36px;height:36px">${ICONS.arrow_right}</button>
           <div class="buff-pct-badge">
             ${ICONS.gyro}
-            <span id="buff-width-val">16%</span>
+            <span id="buff-width-val">16% ×1.0</span>
           </div>
         </div>
 
@@ -108,7 +141,6 @@ export const hudUiPlugin = {
     document.getElementById('btn-aim-left').addEventListener('click', () => this.adjustAim(kernel, 1));
     document.getElementById('btn-aim-right').addEventListener('click', () => this.adjustAim(kernel, -1));
 
-    // スマホ用助走ステアボタン
     const bindHold = (id, key) => {
       const el = document.getElementById(id);
       el.addEventListener('pointerdown', (e) => { e.preventDefault(); kernel.state.input[key] = true; });
@@ -119,19 +151,54 @@ export const hudUiPlugin = {
     bindHold('btn-steer-right', 'right');
   },
 
+  showHypeBanner(text) {
+    const el = document.getElementById('hud-hype-banner');
+    const txt = document.getElementById('hud-hype-text');
+    if (!el || !txt || !text) return;
+    txt.textContent = text;
+    el.classList.add('show');
+    clearTimeout(this.hypeTimer);
+    this.hypeTimer = setTimeout(() => el.classList.remove('show'), 2100);
+  },
+
   adjustAim(kernel, dir) {
     if (kernel.state.phase !== 'SETUP') return;
-    const step = (2 * Math.PI) / 180; // 2度刻み
-    const maxAngle = (24 * Math.PI) / 180; // ±24度
+    const step = (2 * Math.PI) / 180;
+    const maxAngle = (24 * Math.PI) / 180;
     kernel.state.tire.aimAngle = Math.max(-maxAngle, Math.min(maxAngle, kernel.state.tire.aimAngle + dir * step));
     this.updateAimUI(kernel);
+    kernel.emit('aim:changed', kernel.state.tire.aimAngle);
   },
 
   updateAimUI(kernel) {
     const deg = Math.round((-kernel.state.tire.aimAngle * 180) / Math.PI);
     document.getElementById('aim-angle-val').textContent = `${deg > 0 ? '+' : ''}${deg}°`;
+
     const cfg = kernel.services.getCurrentTireConfig();
-    document.getElementById('buff-width-val').textContent = `${cfg.buffWidthPct}%`;
+    document.getElementById('buff-width-val').textContent = `${cfg.buffWidthPct}% ×${cfg.buffPower.toFixed(1)}`;
+
+    // タイヤ個性スペックカード更新
+    const card = document.getElementById('tire-spec-card');
+    if (card && cfg.stats) {
+      card.style.borderLeftColor = cfg.accentCss || '#00e5ff';
+      document.getElementById('spec-tire-name').textContent = cfg.name;
+      document.getElementById('spec-tire-name').style.color = cfg.accentCss || '#fff';
+      document.getElementById('spec-tire-tag').textContent = cfg.tag;
+      document.getElementById('spec-tread-pill').textContent = `${cfg.treadName} • ${cfg.treadTag}`;
+
+      const stats = [
+        ['speed', cfg.stats.speed],
+        ['lift', cfg.stats.lift],
+        ['gyro', cfg.stats.gyro],
+        ['bounce', cfg.stats.bounce],
+      ];
+      stats.forEach(([key, val]) => {
+        document.getElementById(`spec-val-${key}`).textContent = val;
+        const fill = document.getElementById(`spec-bar-${key}`);
+        fill.style.width = `${val}%`;
+        fill.style.backgroundColor = cfg.accentCss || '#00e5ff';
+      });
+    }
   },
 
   updateWeatherIcon(kernel) {
@@ -156,7 +223,7 @@ export const hudUiPlugin = {
     tireWrap.innerHTML = kernel.registries.tires
       .map(
         (t) => `
-      <button class="icon-btn ${t.id === kernel.state.tireId ? 'active' : ''}" data-tire="${t.id}">
+      <button class="icon-btn ${t.id === kernel.state.tireId ? 'active' : ''}" data-tire="${t.id}" style="border-bottom:3px solid ${t.accentCss}">
         ${ICONS[t.icon]}
       </button>`
       )
@@ -297,9 +364,9 @@ export const hudUiPlugin = {
           <div class="style-cell">${ICONS.style_form}<span class="val">${res.formPts.toFixed(1)}</span></div>
           <div class="style-cell">${ICONS.style_landing}<span class="val">${res.landingPts.toFixed(1)}</span></div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--border-glass);padding-top:12px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--border-glass);padding-top:10px">
           <span class="metric-unit">TOTAL</span>
-          <span class="metric-val" style="font-size:1.8rem">${res.totalPts.toFixed(1)} <span class="metric-unit">pts</span></span>
+          <span class="metric-val" style="font-size:1.75rem">${res.totalPts.toFixed(1)} <span class="metric-unit">pts</span></span>
         </div>
         <button class="start-btn" id="btn-retry" style="justify-content:center;width:100%">${ICONS.retry}</button>
       </div>
