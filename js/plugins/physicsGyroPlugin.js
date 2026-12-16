@@ -50,7 +50,6 @@ export const physicsGyroPlugin = {
       return;
     }
 
-    const massWindFactor = 18.0 / cfg.totalMass;
     const isRain = stage.weather === 'rain';
     const effectiveGrip = isRain ? cfg.grip * cfg.wetGrip : cfg.grip;
 
@@ -67,8 +66,8 @@ export const physicsGyroPlugin = {
       const speedRatio = Math.min(1.5, t.vel.length() / 28);
       this.wobblePhase += dt * (4.2 + speedRatio * 5.0);
 
+      // スタート〜踏切までは風の影響なし（路面うねり・オーバートルク・ステアのみ）
       const rainSlip = isRain ? (1.4 - cfg.wetGrip * 0.35) : 1.0;
-      const crossWind = Math.sin(state.wind.dir) * state.wind.speed * 0.9 * cfg.windSens * massWindFactor;
       const roadBump = (Math.sin(this.wobblePhase) + Math.sin(this.wobblePhase * 2.3) * 0.5) * 3.4 * speedRatio * rainSlip;
       const overTorque = Math.max(0, state.gaugePower - 0.65) * 3.0;
       const torqueKick = Math.cos(this.wobblePhase * 3.1) * overTorque * 6.0 * cfg.torqueWobble * speedRatio;
@@ -76,7 +75,7 @@ export const physicsGyroPlugin = {
       const steerInput = (state.input.right ? 1 : 0) - (state.input.left ? 1 : 0);
       const steerForce = steerInput * 13.0 * cfg.steerResp * (0.55 + effectiveGrip * 0.45);
 
-      t.vel.x += (crossWind + roadBump + torqueKick + steerForce) * dt;
+      t.vel.x += (roadBump + torqueKick + steerForce) * dt;
       t.vel.x *= 1 - 2.3 * dt;
 
       t.pos.addScaledVector(t.vel, dt);
@@ -126,6 +125,7 @@ export const physicsGyroPlugin = {
       const magnus = t.spinSpeed * t.vel.z * PHYS.MAGNUS_COEFF * cfg.magnus * (1 + t.gyroBuff * 0.4);
       const drag = speedSq * cfg.drag * (t.isGliding ? 0.78 : 1.0) * (1 + Math.abs(Math.sin(t.pitch)) * 0.7 + Math.abs(t.roll) * 0.45);
 
+      // ジャンプ後から風の影響を受ける（質量が軽いタイヤほど大きく流される）
       const windAccelX = (Math.sin(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * cfg.windSens) / cfg.totalMass;
       const windAccelZ = (Math.cos(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * 0.7) / cfg.totalMass;
 
@@ -200,7 +200,6 @@ export const physicsGyroPlugin = {
           t.roll = THREE.MathUtils.lerp(t.roll, targetRoll, Math.min(1, dt * 8));
         }
 
-        // 下り坂の加速＋転がり抵抗（水平区間では自然に減速してピタッと止まる）
         const slopeAccel = -PHYS.GRAVITY * slopeTan.y * (t.toppled ? 0.18 : 0.55);
         const rollResistance = t.toppled
           ? 2.8 + stage.friction * 18
@@ -209,7 +208,6 @@ export const physicsGyroPlugin = {
         t.vel.addScaledVector(slopeTan, slopeAccel * dt);
         t.vel.multiplyScalar(Math.max(0, 1 - rollResistance * dt));
 
-        // 低速時にダラダラ転がり続けないための一定の転がり摩擦
         const speedNow = t.vel.length();
         const constBrake = (t.toppled ? 8.5 : 1.8 * stage.rollResMod) * dt;
         if (speedNow > constBrake) {
