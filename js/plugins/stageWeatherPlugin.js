@@ -49,7 +49,6 @@ function createSkyTexture(theme) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 512);
 
-  // ナイター用オーロラ＆星空
   if (theme === 'night') {
     const aurora = ctx.createLinearGradient(120, 60, 880, 220);
     aurora.addColorStop(0.0, 'rgba(0,229,255,0)');
@@ -64,7 +63,6 @@ function createSkyTexture(theme) {
       ctx.fillRect(Math.random() * 1024, Math.random() * 230, 1.5, 1.5);
     }
   } else if (theme !== 'rain') {
-    // 太陽＋レンズグロウ＋雲の帯
     const sunX = 700, sunY = theme === 'sunset' ? 245 : 150;
     const sun = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 175);
     sun.addColorStop(0.0, 'rgba(255,254,240,1)');
@@ -111,7 +109,6 @@ function createCloudLayer(theme) {
   );
 }
 
-// 圧雪ストライプ＆質感を加えた高精細路面テクスチャ（スピード感が跳ね上がる）
 function createSurfaceTexture(surface, isRain) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -121,7 +118,6 @@ function createSurfaceTexture(surface, isRain) {
   if (surface === 'grass') {
     ctx.fillStyle = isRain ? '#1b4332' : '#2d6a4f';
     ctx.fillRect(0, 0, 256, 256);
-    // 芝刈りストライプ
     ctx.fillStyle = 'rgba(255,255,255,0.06)';
     for (let x = 0; x < 256; x += 32) ctx.fillRect(x, 0, 16, 256);
     for (let i = 0; i < 3200; i++) {
@@ -148,7 +144,6 @@ function createSurfaceTexture(surface, isRain) {
   } else {
     ctx.fillStyle = '#eef5fc';
     ctx.fillRect(0, 0, 256, 256);
-    // スキー場特有の圧雪コーデュロイ模様
     ctx.fillStyle = 'rgba(186, 214, 245, 0.25)';
     for (let x = 0; x < 256; x += 16) ctx.fillRect(x, 0, 6, 256);
     for (let i = 0; i < 2800; i++) {
@@ -242,11 +237,12 @@ export const stageWeatherPlugin = {
   lastScreenKey: '',
 
   init(kernel) {
+    // 風は追い風(0)または向かい風(Math.PI)のみ（tailwindChanceで発生比率を調整）
     kernel.registries.stages = [
-      { id: 'stage1', num: 1, unlocked: true, surface: 'snow', theme: 'snow', weather: 'clear', fogColor: 0xe6f2ff, trackSkew: 0.0, friction: 0.035, bounceMod: 0.85, rollResMod: 1.0, windDir: 0.35, windSpeed: 2.8, kPoint: 105, hillSize: 135, heightFn: getStageHeight },
-      { id: 'stage2', num: 2, unlocked: true, surface: 'grass', theme: 'rain', weather: 'rain', fogColor: 0x64748b, trackSkew: 3.6, friction: 0.055, bounceMod: 1.05, rollResMod: 1.45, windDir: 1.45, windSpeed: 7.8, kPoint: 115, hillSize: 145, heightFn: getStageHeight },
-      { id: 'stage3', num: 3, unlocked: true, surface: 'ice', theme: 'night', weather: 'snow', fogColor: 0x0f172a, trackSkew: -3.2, friction: 0.015, bounceMod: 0.95, rollResMod: 0.55, windDir: -0.95, windSpeed: 5.8, kPoint: 125, hillSize: 160, heightFn: getStageHeight },
-      { id: 'stage4', num: 4, unlocked: true, surface: 'rock', theme: 'sunset', weather: 'clear', fogColor: 0x9a3412, trackSkew: 4.5, friction: 0.028, bounceMod: 1.45, rollResMod: 0.72, windDir: -1.65, windSpeed: 7.2, kPoint: 140, hillSize: 185, heightFn: getStageHeight },
+      { id: 'stage1', num: 1, unlocked: true, surface: 'snow', theme: 'snow', weather: 'clear', fogColor: 0xe6f2ff, trackSkew: 0.0, friction: 0.035, bounceMod: 0.85, rollResMod: 1.0, tailwindChance: 0.6, windSpeed: 2.8, kPoint: 105, hillSize: 135, heightFn: getStageHeight },
+      { id: 'stage2', num: 2, unlocked: true, surface: 'grass', theme: 'rain', weather: 'rain', fogColor: 0x64748b, trackSkew: 3.6, friction: 0.055, bounceMod: 1.05, rollResMod: 1.45, tailwindChance: 0.5, windSpeed: 7.4, kPoint: 115, hillSize: 145, heightFn: getStageHeight },
+      { id: 'stage3', num: 3, unlocked: true, surface: 'ice', theme: 'night', weather: 'snow', fogColor: 0x0f172a, trackSkew: -3.2, friction: 0.015, bounceMod: 0.95, rollResMod: 0.55, tailwindChance: 0.5, windSpeed: 5.6, kPoint: 125, hillSize: 160, heightFn: getStageHeight },
+      { id: 'stage4', num: 4, unlocked: true, surface: 'rock', theme: 'sunset', weather: 'clear', fogColor: 0x9a3412, trackSkew: 4.5, friction: 0.028, bounceMod: 1.45, rollResMod: 0.72, tailwindChance: 0.4, windSpeed: 6.8, kPoint: 140, hillSize: 185, heightFn: getStageHeight },
     ];
 
     kernel.services.getCurrentStage = () =>
@@ -267,7 +263,6 @@ export const stageWeatherPlugin = {
       return new THREE.Vector3(0, 2 * eps, h1 - h2).normalize();
     };
 
-    // ライブ電光掲示板用キャンバスを1回だけ生成
     this.jumboCanvas = document.createElement('canvas');
     this.jumboCanvas.width = 512;
     this.jumboCanvas.height = 256;
@@ -301,18 +296,15 @@ export const stageWeatherPlugin = {
     ctx.fillStyle = '#070e1d';
     ctx.fillRect(0, 0, 512, 256);
 
-    // 斜めJPNレッド帯
     ctx.fillStyle = '#e60033';
     ctx.beginPath();
     ctx.moveTo(0, 0); ctx.lineTo(148, 0); ctx.lineTo(108, 256); ctx.lineTo(0, 256);
     ctx.closePath();
     ctx.fill();
 
-    // ボトム発光バー
     ctx.fillStyle = accentColor;
     ctx.fillRect(0, 232, 512, 24);
 
-    // 日の丸
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(26, 86, 76, 50);
     ctx.fillStyle = '#bc002d';
@@ -428,7 +420,6 @@ export const stageWeatherPlugin = {
 
     this.envGroup.add(createAlpineRange(stage.theme));
 
-    // 広大な路面
     const surfTex = createSurfaceTexture(stage.surface, isRain);
     const worldGeo = new THREE.PlaneGeometry(240, 1200, 26, 400);
     worldGeo.rotateX(-Math.PI / 2);
@@ -450,7 +441,6 @@ export const stageWeatherPlugin = {
     worldMesh.receiveShadow = true;
     this.envGroup.add(worldMesh);
 
-    // コース外枠の架空ガイドライン
     const outerMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff, transparent: true, opacity: 0.55 });
     [-4.5, 4.5].forEach((offset) => {
       const pts = [];
@@ -460,7 +450,6 @@ export const stageWeatherPlugin = {
       this.envGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.055, 6, false), outerMat));
     });
 
-    // カンテ先端（z=60）＋両脇のパイロ発光ゲート
     const takeoffX = kernel.services.getTrackCenterX(60);
     const takeoffY = stage.heightFn(60);
     const edge = new THREE.Mesh(new THREE.BoxGeometry(10, 0.18, 0.55), new THREE.MeshBasicMaterial({ color: 0xe60033 }));
@@ -479,7 +468,6 @@ export const stageWeatherPlugin = {
 
     this.buildAimLaser();
 
-    // 観客用スタジアム階段スタンド＋スポンサーバナー＋なびくスタジアムフラッグ
     const standMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
     const bannerColors = [0xe60033, 0x0284c7, 0x0f172a, 0xf8fafc, 0xffd700];
     const flagColors = [0xe60033, 0x00e5ff, 0xffd700, 0x10b981, 0xffffff];
@@ -500,7 +488,6 @@ export const stageWeatherPlugin = {
         board.position.set(takeoffX + side * 17.5, y + 0.75, z + 9);
         this.envGroup.add(board);
 
-        // スタンド上段に風になびく巨大フラッグを設置
         const fx = takeoffX + side * 30.8;
         const fy = y + 4.2;
         const fPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 6.5, 6), poleMat);
@@ -521,7 +508,6 @@ export const stageWeatherPlugin = {
       });
     }
 
-    // 大型照明タワー＋ボリューメトリック光ビーム
     const towerMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.35 });
     const ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const glowMat = new THREE.MeshBasicMaterial({
@@ -559,7 +545,6 @@ export const stageWeatherPlugin = {
         halo.lookAt(takeoffX, y, z);
         this.envGroup.add(halo);
 
-        // 照明からの光のコーン（ビーム）
         const beamLen = 54;
         const beamGeo = new THREE.ConeGeometry(13, beamLen, 12, 1, true);
         beamGeo.translate(0, -beamLen * 0.5, 0);
@@ -571,7 +556,6 @@ export const stageWeatherPlugin = {
       });
     });
 
-    // 大型ライブ電光掲示板
     const boardZ = 270;
     const boardY = stage.heightFn(boardZ);
     const boardX = takeoffX + 28;
@@ -592,7 +576,6 @@ export const stageWeatherPlugin = {
     this.envGroup.add(boardGroup);
     this.drawJumboScreen('WORLD CUP', `STAGE ${stage.num} • K-${stage.kPoint}`, '#00e5ff');
 
-    // ライバル記録フラッグ
     const rivals = [
       { code: 'NOR', dist: 128.4 },
       { code: 'AUT', dist: 123.1 },
@@ -618,7 +601,6 @@ export const stageWeatherPlugin = {
       this.envGroup.add(flagMesh);
     });
 
-    // K点・ヒルサイズライン＋20m刻み距離マーカー
     for (let d = 20; d <= 360; d += 20) {
       const z = 60 + d;
       const line = new THREE.Mesh(
@@ -638,7 +620,6 @@ export const stageWeatherPlugin = {
       this.envGroup.add(line);
     });
 
-    // コース外側の雪松林（スピード感と奥行き演出）
     const treeMat = new THREE.MeshStandardMaterial({
       color: stage.surface === 'rock' ? 0x423529 : 0x143d2c,
       flatShading: true,
@@ -668,23 +649,24 @@ export const stageWeatherPlugin = {
 
   onReset(state, kernel) {
     const stage = kernel.services.getCurrentStage();
-    state.wind.dir = stage.windDir + (Math.random() - 0.5) * 0.4;
-    state.wind.speed = Math.max(0.5, +(stage.windSpeed + (Math.random() - 0.5) * 1.8).toFixed(1));
+    // 追い風(0) または 向かい風(Math.PI) のみ
+    state.wind.dir = Math.random() < (stage.tailwindChance ?? 0.5) ? 0 : Math.PI;
+    state.wind.speed = Math.max(0.8, +(stage.windSpeed + (Math.random() - 0.5) * 2.2).toFixed(1));
     this.drawJumboScreen('WORLD CUP', `STAGE ${stage.num} • K-${stage.kPoint}`, '#00e5ff');
   },
 
   update(dt, state, kernel) {
     if (this.cloudMesh) this.cloudMesh.rotation.y += dt * 0.006;
 
-    // 風になびくスタジアム旗
+    // 追い風なら奥(+Z)、向かい風なら手前(-Z)へ旗がなびく
     const now = performance.now() * 0.006;
-    const flutter = 0.25 + Math.min(0.65, state.wind.speed * 0.08);
+    const flutter = 0.22 + Math.min(0.55, state.wind.speed * 0.07);
+    const baseYaw = Math.cos(state.wind.dir) >= 0 ? -Math.PI / 2 : Math.PI / 2;
     for (let i = 0; i < this.pennantMeshes.length; i++) {
       const p = this.pennantMeshes[i];
-      p.rotation.y = state.wind.dir + Math.sin(now * 1.8 + p.userData.phase) * flutter;
+      p.rotation.y = baseYaw + Math.sin(now * 1.8 + p.userData.phase) * flutter;
     }
 
-    // ライブ電光ビジョン更新
     const stage = kernel.services.getCurrentStage();
     if (state.phase === 'APPROACH') {
       const spdStep = Math.floor(state.tire.speedKmh / 10) * 10;
@@ -700,7 +682,6 @@ export const stageWeatherPlugin = {
       this.drawJumboScreen(`RANK #${state.lastResult.rank}`, `${state.lastResult.distance.toFixed(1)} m`, '#ffd700');
     }
 
-    // SETUP / GAUGE の狙いレーザー
     if (this.aimGroup) {
       const showAim = state.phase === 'SETUP' || state.phase === 'GAUGE';
       this.aimGroup.visible = showAim;
