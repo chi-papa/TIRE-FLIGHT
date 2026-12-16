@@ -11,6 +11,7 @@ export const hudUiPlugin = {
     this.bindInputs(kernel);
 
     kernel.on('game:reset', () => this.syncPhaseUI(kernel));
+    kernel.on('phase:takeoff', () => this.syncPhaseUI(kernel));
     kernel.on('run:scored', (res) => this.showResult(kernel, res));
     kernel.on('stage:changed', () => this.updateWeatherIcon(kernel));
     kernel.on('hype:banner', (p) => this.showHypeBanner(p?.text || ''));
@@ -177,7 +178,6 @@ export const hudUiPlugin = {
     const cfg = kernel.services.getCurrentTireConfig();
     document.getElementById('buff-width-val').textContent = `${cfg.buffWidthPct}% ×${cfg.buffPower.toFixed(1)}`;
 
-    // タイヤ個性スペックカード更新
     const card = document.getElementById('tire-spec-card');
     if (card && cfg.stats) {
       card.style.borderLeftColor = cfg.accentCss || '#00e5ff';
