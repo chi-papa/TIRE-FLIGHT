@@ -7,6 +7,8 @@ const PHYS = {
   MAGNUS_COEFF: 0.0068,
   WIND_BASE_FORCE: 8.5,
   TAKEOFF_Z: 60,
+  MAX_UP_ACCEL: 15.8 * 0.58, // 揚力＋マグナス力の上限（重力を超えて発散しないように制御）
+  MAX_GYRO_BUFF: 1.6,
 };
 
 export const physicsGyroPlugin = {
@@ -61,7 +63,7 @@ export const physicsGyroPlugin = {
       t.vel.z += slopeTan.z * accel * dt;
       t.vel.y += slopeTan.y * accel * dt;
       t.vel.x += Math.sin(t.aimAngle) * accel * 0.85 * dt;
-      t.vel.multiplyScalar(1 - stage.friction * (1.2 - effectiveGrip * 0.2) * dt);
+      t.vel.multiplyScalar(Math.max(0, 1 - stage.friction * (1.2 - effectiveGrip * 0.2) * dt));
 
       const speedRatio = Math.min(1.5, t.vel.length() / 28);
       this.wobblePhase += dt * (4.2 + speedRatio * 5.0);
@@ -76,7 +78,7 @@ export const physicsGyroPlugin = {
       const steerForce = steerInput * 13.0 * cfg.steerResp * (0.55 + effectiveGrip * 0.45);
 
       t.vel.x += (roadBump + torqueKick + steerForce) * dt;
-      t.vel.x *= 1 - 2.3 * dt;
+      t.vel.x *= Math.max(0, 1 - 2.3 * dt);
 
       t.pos.addScaledVector(t.vel, dt);
 
@@ -95,16 +97,16 @@ export const physicsGyroPlugin = {
 
       t.yaw = THREE.MathUtils.lerp(t.yaw, Math.atan2(t.vel.x, Math.max(1, t.vel.z)), dt * 6);
       t.roll = THREE.MathUtils.lerp(t.roll, THREE.MathUtils.clamp(-t.vel.x * 0.05, -0.42, 0.42), dt * 8);
-      t.spinSpeed = (t.vel.length() / cfg.radius) * (1 + t.centerCharge * 0.35 * cfg.buffPower);
+      t.spinSpeed = (t.vel.length() / cfg.radius) * (1 + t.centerCharge * 0.32 * cfg.buffPower);
       t.pitch = Math.atan2(slopeTan.y, slopeTan.z);
 
       if (t.pos.z >= PHYS.TAKEOFF_Z) {
         state.phase = 'FLIGHT';
         t.grounded = false;
-        t.gyroBuff = t.centerCharge * cfg.buffPower;
-        t.spinSpeed *= 1 + t.gyroBuff * 0.65;
-        t.vel.z *= 1 + t.gyroBuff * 0.14;
-        t.vel.y = Math.max(t.vel.y, 7.5) + state.gaugePower * 8.5 + t.gyroBuff * 4.5;
+        t.gyroBuff = Math.min(PHYS.MAX_GYRO_BUFF, t.centerCharge * cfg.buffPower);
+        t.spinSpeed = Math.min(200, t.spinSpeed * (1 + t.gyroBuff * 0.5));
+        t.vel.z = Math.min(55, t.vel.z * (1 + t.gyroBuff * 0.12));
+        t.vel.y = Math.max(t.vel.y, 7.0) + state.gaugePower * 7.5 + t.gyroBuff * 3.5;
         t.vel.x *= 0.45;
         kernel.emit('phase:takeoff', { speed: t.vel.length(), gyroBuff: t.gyroBuff });
       }
@@ -118,21 +120,33 @@ export const physicsGyroPlugin = {
       }
 
       t.isGliding = t.gyroBuff >= 0.7 && Math.abs(t.roll) < 0.3;
-      const glideBoost = t.isGliding ? 1.35 : 1.0;
+      const glideBoost = t.isGliding ? 1.32 : 1.0;
 
-      const speedSq = t.vel.lengthSq();
-      const lift = speedSq * PHYS.LIFT_COEFF * cfg.liftBonus * (1 + t.gyroBuff * 0.35) * glideBoost * Math.cos(t.pitch) * (1 - Math.abs(t.roll) * 0.55);
-      const magnus = t.spinSpeed * t.vel.z * PHYS.MAGNUS_COEFF * cfg.magnus * (1 + t.gyroBuff * 0.4);
-      const drag = speedSq * cfg.drag * (t.isGliding ? 0.78 : 1.0) * (1 + Math.abs(Math.sin(t.pitch)) * 0.7 + Math.abs(t.roll) * 0.45);
+      // 揚力・マグナス力は水平前進速度のみから計算し、上限キャップで発散を完全防止
+      const forwardV = Math.max(0, Math.min(70, t.vel.z));
+      const liftAccel =
+        (forwardV * forwardV * PHYS.LIFT_COEFF * cfg.liftBonus * (1 + t.gyroBuff * 0.25) * glideBoost *
+          Math.cos(t.pitch) * Math.max(0.2, 1 - Math.abs(t.roll) * 0.55)) / cfg.totalMass;
+      const magnusAccel =
+        (t.spinSpeed * forwardV * PHYS.MAGNUS_COEFF * cfg.magnus * (1 + t.gyroBuff * 0.25)) / cfg.totalMass;
+      const upAccel = Math.min(PHYS.MAX_UP_ACCEL, Math.max(0, liftAccel + magnusAccel));
 
       // ジャンプ後から風の影響を受ける（質量が軽いタイヤほど大きく流される）
       const windAccelX = (Math.sin(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * cfg.windSens) / cfg.totalMass;
       const windAccelZ = (Math.cos(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * 0.7) / cfg.totalMass;
 
       t.vel.x += (windAccelX * (1.25 - gyroFactor * 0.45) - Math.sin(t.yaw) * 4.0) * dt;
-      t.vel.y += (-PHYS.GRAVITY + (lift + magnus) / cfg.totalMass) * dt;
-      t.vel.z += (windAccelZ - drag / cfg.totalMass) * dt;
-      t.spinSpeed *= 1 - 0.028 * dt;
+      t.vel.y += (-PHYS.GRAVITY + upAccel) * dt;
+      t.vel.z += windAccelZ * dt;
+
+      // 3軸すべてに安全な乗算減衰で空気抵抗を適用（速度反転・発散を防止）
+      const speed = t.vel.length();
+      const dragRate = Math.min(
+        2.5,
+        (speed * cfg.drag * (t.isGliding ? 0.78 : 1.0) * (1 + Math.abs(Math.sin(t.pitch)) * 0.6 + Math.abs(t.roll) * 0.45)) / cfg.totalMass
+      );
+      t.vel.multiplyScalar(Math.max(0, 1 - dragRate * dt));
+      t.spinSpeed *= Math.max(0, 1 - 0.028 * dt);
 
       t.pos.addScaledVector(t.vel, dt);
       state.currentTrail.push(t.pos.clone());
@@ -232,6 +246,12 @@ export const physicsGyroPlugin = {
         kernel.emit('run:finished', { distance: state.tire.distance });
       }
     }
+
+    // 万が一の非有限値をガード
+    if (!Number.isFinite(t.vel.x)) t.vel.x = 0;
+    if (!Number.isFinite(t.vel.y)) t.vel.y = 0;
+    if (!Number.isFinite(t.vel.z)) t.vel.z = 0;
+    if (!Number.isFinite(t.spinSpeed)) t.spinSpeed = 0;
 
     t.spinAngle += t.spinSpeed * dt;
     t.rpm = Math.round((t.spinSpeed * 60) / (Math.PI * 2));
