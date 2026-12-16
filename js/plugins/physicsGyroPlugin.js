@@ -5,9 +5,9 @@ const PHYS = {
   GYRO_PRECESSION: 0.55,
   LIFT_COEFF: 0.0145,
   MAGNUS_COEFF: 0.0068,
-  WIND_BASE_FORCE: 8.5,
+  WIND_BASE_FORCE: 6.8,
   TAKEOFF_Z: 60,
-  MAX_UP_ACCEL: 15.8 * 0.58, // 揚力＋マグナス力の上限（重力を超えて発散しないように制御）
+  MAX_UP_ACCEL: 15.8 * 0.58,
   MAX_GYRO_BUFF: 1.6,
 };
 
@@ -68,7 +68,7 @@ export const physicsGyroPlugin = {
       const speedRatio = Math.min(1.5, t.vel.length() / 28);
       this.wobblePhase += dt * (4.2 + speedRatio * 5.0);
 
-      // スタート〜踏切までは風の影響なし（路面うねり・オーバートルク・ステアのみ）
+      // スタート〜踏切までは風の影響なし
       const rainSlip = isRain ? (1.4 - cfg.wetGrip * 0.35) : 1.0;
       const roadBump = (Math.sin(this.wobblePhase) + Math.sin(this.wobblePhase * 2.3) * 0.5) * 3.4 * speedRatio * rainSlip;
       const overTorque = Math.max(0, state.gaugePower - 0.65) * 3.0;
@@ -122,7 +122,6 @@ export const physicsGyroPlugin = {
       t.isGliding = t.gyroBuff >= 0.7 && Math.abs(t.roll) < 0.3;
       const glideBoost = t.isGliding ? 1.32 : 1.0;
 
-      // 揚力・マグナス力は水平前進速度のみから計算し、上限キャップで発散を完全防止
       const forwardV = Math.max(0, Math.min(70, t.vel.z));
       const liftAccel =
         (forwardV * forwardV * PHYS.LIFT_COEFF * cfg.liftBonus * (1 + t.gyroBuff * 0.25) * glideBoost *
@@ -131,15 +130,18 @@ export const physicsGyroPlugin = {
         (t.spinSpeed * forwardV * PHYS.MAGNUS_COEFF * cfg.magnus * (1 + t.gyroBuff * 0.25)) / cfg.totalMass;
       const upAccel = Math.min(PHYS.MAX_UP_ACCEL, Math.max(0, liftAccel + magnusAccel));
 
-      // ジャンプ後から風の影響を受ける（質量が軽いタイヤほど大きく流される）
-      const windAccelX = (Math.sin(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * cfg.windSens) / cfg.totalMass;
-      const windAccelZ = (Math.cos(state.wind.dir) * state.wind.speed * PHYS.WIND_BASE_FORCE * 0.7) / cfg.totalMass;
+      // 風は追い風(+1)か向かい風(-1)のみ（横風なし、軽いタイヤほど影響大）
+      const windSign = Math.cos(state.wind.dir) >= 0 ? 1 : -1;
+      const windAccelZ = THREE.MathUtils.clamp(
+        (windSign * state.wind.speed * PHYS.WIND_BASE_FORCE * cfg.windSens) / cfg.totalMass,
+        -8.5,
+        8.5
+      );
 
-      t.vel.x += (windAccelX * (1.25 - gyroFactor * 0.45) - Math.sin(t.yaw) * 4.0) * dt;
+      t.vel.x += -Math.sin(t.yaw) * 4.0 * dt;
       t.vel.y += (-PHYS.GRAVITY + upAccel) * dt;
-      t.vel.z += windAccelZ * dt;
+      t.vel.z = THREE.MathUtils.clamp(t.vel.z + windAccelZ * dt, 3.0, 72.0);
 
-      // 3軸すべてに安全な乗算減衰で空気抵抗を適用（速度反転・発散を防止）
       const speed = t.vel.length();
       const dragRate = Math.min(
         2.5,
@@ -247,7 +249,6 @@ export const physicsGyroPlugin = {
       }
     }
 
-    // 万が一の非有限値をガード
     if (!Number.isFinite(t.vel.x)) t.vel.x = 0;
     if (!Number.isFinite(t.vel.y)) t.vel.y = 0;
     if (!Number.isFinite(t.vel.z)) t.vel.z = 0;
