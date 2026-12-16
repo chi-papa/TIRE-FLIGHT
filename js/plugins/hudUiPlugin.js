@@ -27,6 +27,7 @@ export const hudUiPlugin = {
           <span style="opacity:0.4">|</span>
           <span id="hud-weather-icon">${ICONS.weather_clear}</span>
           <div class="wind-arrow-wrap" id="hud-wind-arrow">${ICONS.wind_compass}</div>
+          <span class="metric-unit" id="hud-wind-label" style="font-weight:900">追い風</span>
           <span class="metric-val" id="hud-wind-val" style="font-size:1.05rem">0.0</span>
           <span class="metric-unit">m/s</span>
         </div>
@@ -398,9 +399,18 @@ export const hudUiPlugin = {
     document.getElementById('hud-dist').textContent = state.tire.distance.toFixed(1);
     document.getElementById('hud-wind-val').textContent = state.wind.speed.toFixed(1);
 
+    const isHeadwind = Math.cos(state.wind.dir) < 0;
+    const windColor = isHeadwind ? '#ff4d73' : '#00e5ff';
     const windArrow = document.getElementById('hud-wind-arrow');
-    windArrow.style.transform = `rotate(${(state.wind.dir * 180) / Math.PI}deg)`;
+    windArrow.style.transform = `rotate(${isHeadwind ? 180 : 0}deg)`;
+    windArrow.style.color = windColor;
     windArrow.classList.toggle('wind-vibrate', state.wind.speed >= 3.0);
+
+    const windLabel = document.getElementById('hud-wind-label');
+    if (windLabel) {
+      windLabel.textContent = isHeadwind ? '向かい風' : '追い風';
+      windLabel.style.color = windColor;
+    }
 
     const att = document.getElementById('hud-attitude');
     const rollDeg = Math.round((state.tire.roll * 180) / Math.PI);
